@@ -1,16 +1,11 @@
-from asyncio import Task
 import numpy as np
-#======================================================
-#Phase 2: Morphological Processing & Organ Segmentation
-#======================================================
+#Phases 2 and 3: Mask Validation (Phase 2) and Diagnostic Evaluation (Phase 3)
 
-#=======================
-#Task 3: Mask Validation
-#=======================
+#=================================
+#Task 1: Mask Validation (Phase 2)
+#=================================
 #All masks are boolean / 0-1 arrays of the same shape (True = organ or lesion pixel)
-#--------------------------------------------
-#Section 1: Dice Similarity Coefficient (DSC)
-#--------------------------------------------
+#--- Section 1: Dice Similarity Coefficient (DSC) ---
 #DSC = 2|A ∩ B| / (|A| + |B|), where A = predicted mask and B = ground-truth mask
 #Returns empty_value when both masks are empty (nothing to find and nothing found)
 def dice_score(pred, gt, empty_value = 1.0):
@@ -19,9 +14,7 @@ def dice_score(pred, gt, empty_value = 1.0):
     if total == 0:
         return empty_value
     return float(2.0 * np.logical_and(pred, gt).sum() / total)
-#------------------------------------------------------
-#Section 2: Jaccard Index/Intersection over Union (IoU)
-#------------------------------------------------------
+#--- Section 2: Jaccard Index/Intersection over Union (IoU) ---
 #IoU = |A ∩ B|/|A ∪ B|  (related to Dice by IoU = DSC / (2 - DSC))
 def iou_score(pred, gt, empty_value = 1.0):
     pred, gt = pred.astype(bool), gt.astype(bool)
@@ -37,12 +30,9 @@ def summarize_scores(scores):
         return float("nan"), float("nan")
     return float(s.mean()), float(s.std())
 
-#=================================================
-#Phase 3: Feature Extraction & Pattern Recognition
-#=================================================
-#=============================
-#Task 3: Diagnostic Evaluation
-#=============================
+#=======================================
+#Task 2: Diagnostic Evaluation (Phase 3)
+#=======================================
 #Counts of true/false positives and negatives (positive class = 1, e.g. Tumor)
 def confusion_counts(y_true, y_pred, positive = 1):
     y_true, y_pred = np.asarray(y_true) == positive, np.asarray(y_pred) == positive

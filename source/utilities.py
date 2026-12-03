@@ -1,9 +1,7 @@
 import re
 import numpy as np
 from pathlib import Path
-#=========================================================
-#Phase 1: CT Preprocessing & Spatial/Frequency Enhancement
-#=========================================================
+#Phase 1: CT Preprocessing & Intensity Normalization
 #Slices are stored as patient_<N>.npz with:
 #hu (n, 512, 512) int16  raw Hounsfield Units
 #mask (n, 512, 512) uint8  0 = background, 1 = liver, 2 = tumor
@@ -14,7 +12,7 @@ from pathlib import Path
 #===================================================
 #Soft-tissue/liver window (level, width) in HU.
 #[-125, 225] HU
-LIVER_WINDOW = (50, 350) 
+LIVER_WINDOW = (50, 350)
 #[-160, 240] HU (used for comparison in the report)
 WIDE_WINDOW = (40, 400)
 #Return sorted patient ids found in data_dir
@@ -41,7 +39,7 @@ def window_hu(hu, level = LIVER_WINDOW[0], width = LIVER_WINDOW[1]):
     lo, hi = level - width / 2.0, level + width / 2.0
     return np.clip(hu, lo, hi), (lo, hi)
 #Linear map of arr from [lo, hi] to uint8 [0, 255]:  I' = 255 * (I - lo) / (hi - lo).
-def normalize_0_255(arr, lo=None, hi=None):
+def normalize_0_255(arr, lo = None, hi = None):
     lo = float(arr.min()) if lo is None else lo
     hi = float(arr.max()) if hi is None else hi
     out = 255.0 * (arr - lo) / max(hi - lo, 1e-9)
