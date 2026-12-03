@@ -58,10 +58,11 @@ def evaluate_member_segmentation(member, split = "train"):
 #Task 3: Result Overlay (Phase 2)
 #================================
 #--- Section 1: Outline of a mask on the original image ---
-#Draw the outline of a mask on the original gray image with a semi-transparent line (alpha = 1 gives a solid line)
+#Draw the outline of a mask on the original image (gray, or an RGB image that already has an outline) with a
+#semi-transparent line (alpha = 1 gives a solid line)
 #Returns an RGB uint8 image; the original pixels stay visible under the outline
 def overlay_outline(gray, mask, color = (255, 0, 0), thickness = 1, alpha = 0.7):
-    rgb = cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB)
+    rgb = cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB) if gray.ndim == 2 else gray.copy()
     contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     layer = rgb.copy()
     cv2.drawContours(layer, contours, -1, color, thickness)
@@ -91,3 +92,20 @@ def run_member_pipeline(member, which = 0):
     except ValueError as err:
         out["phase3"], out["tables"] = None, str(err)
     return out
+
+#==========================================
+#Task 5: Prototype Support (Phases 1-3)
+#==========================================
+#--- Section 1: One image for the interface ---
+#Everything the prototype window shows for one image, from the member's algorithm number 'which' (0 or 1)
+#truth = ground-truth organ mask (boolean) if known, show_truth = also draw its outline in green
+#Returns a dictionary: mask, overlay (RGB), area (pixels), present (area >= minimum organ size), dice and iou (None without truth)
+def segment_for_display(member, which, gray, truth = None, show_truth = False):
+    mask, overlay = process_image(member, gray, which)
+    if show_truth and truth is not None:
+        overlay = overlay_outline(overlay, truth, color = (0, 255, 0))
+    area = int(mask.sum())
+    return {"mask": mask, "overlay": overlay, "area": area,
+            "present": area >= cls.MIN_ORGAN_PX[cls.member_organ(member)],
+            "dice": None if truth is None else met.dice_score(truth, mask),
+            "iou": None if truth is None else met.iou_score(truth, mask)}

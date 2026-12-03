@@ -1,96 +1,160 @@
-"""
-phase1_demo.py - run Phase 1 on one slice and save report figures + a metrics table.
-
-Usage: python phase1_demo.py <data/slices dir> <patient id> <slice position> <out dir>
-"""
 import sys
+import tkinter as tk
 from pathlib import Path
-
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+from tkinter import filedialog, messagebox, ttk
 import numpy as np
-
+from PIL import Image, ImageTk
 sys.path.insert(0, str(Path(__file__).resolve().parent / "source"))
-import enhancement as e
-import utilities as io
+import classification as cls
+import members as mem
+import pipeline as pipe
+import segmentation as seg
+#Prototype: one group interface for all four members
+#Pick a member, pick one of that member's images (or open any image file), choose one of the member's two algorithms
+#and the window shows the original image, the result outlined on the original image, and the mask
+#Run with: python app.py
 
-def main(data_dir, pid, pos, out):
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    hu, mask, idx = io.load_patient(data_dir, int(pid))
-    hu, mask = hu[int(pos)], mask[int(pos)]
+#=========================
+#Task 1: Window and layout
+#=========================
+#--- Section 1: Settings ---
+IMAGE_SIZE = 512             #the algorithms are tuned for 512 x 512 CT slices
+DISPLAY_SIZE = 340           #size of each of the three views on the screen
+MEMBER_ORGAN = {k: cls.member_organ(k) for k in seg.MEMBER_ALGORITHMS}
+#Text of the member box, e.g. "Member 1 - liver"
+def member_text(member):
+    return f"Member {member} - {MEMBER_ORGAN[member]}"
+#Text of the algorithm box, e.g. "multiotsu (thresholding)"
+def algorithm_text(member, which):
+    name = seg.MEMBER_ALGORITHMS[member][which]
+    return f"{name} ({seg.ALGORITHMS[name][0]})"
+#Convert an array (gray 0-255 or RGB) to an image the window can show
+def to_photo(array):
+    return ImageTk.PhotoImage(Image.fromarray(array).resize((DISPLAY_SIZE, DISPLAY_SIZE)))
+#--- Section 2: The window ---
+class PrototypeApp:
+    def __init__(self, root):
+        self.root = root
+        root.title("IPPR prototype - abdominal CT organ / lesion segmentation")
+        self.gray, self.truth, self.rows = None, None, []
+        self.show_truth = tk.BooleanVar(value = False)
+        self.build_controls()
+        self.build_views()
+        self.status = tk.Label(root, text = "Choose a member and an image", anchor = "w", justify = "left")
+        self.status.pack(fill = "x", padx = 10, pady = 6)
+        self.on_member_change()
+    #Top bar: member, algorithm, ground-truth switch, open file, segment button
+    def build_controls(self):
+        bar = tk.Frame(self.root)
+        bar.pack(fill = "x", padx = 10, pady = 8)
+        tk.Label(bar, text = "Member").pack(side = "left")
+        self.member_box = ttk.Combobox(bar, state = "readonly", width = 18, values = [member_text(k) for k in MEMBER_ORGAN])
+        self.member_box.current(0)
+        self.member_box.pack(side = "left", padx = 6)
+        self.member_box.bind("<<ComboboxSelected>>", lambda e: self.on_member_change())
+        tk.Label(bar, text = "Algorithm").pack(side = "left", padx = (12, 0))
+        self.algorithm_box = ttk.Combobox(bar, state = "readonly", width = 38)
+        self.algorithm_box.pack(side = "left", padx = 6)
+        self.algorithm_box.bind("<<ComboboxSelected>>", lambda e: self.run())
+        tk.Checkbutton(bar, text = "Show ground truth (green)", variable = self.show_truth, command = self.run).pack(side = "left", padx = 12)
+        tk.Button(bar, text = "Open image file...", command = self.open_file).pack(side = "left", padx = 4)
+        tk.Button(bar, text = "Segment", command = self.run).pack(side = "left", padx = 4)
+    #Middle: list of the member's images and the three views
+    def build_views(self):
+        body = tk.Frame(self.root)
+        body.pack(fill = "both", expand = True, padx = 10)
+        side = tk.Frame(body)
+        side.pack(side = "left", fill = "y")
+        tk.Label(side, text = "Member images").pack(anchor = "w")
+        self.listbox = tk.Listbox(side, width = 34, height = 22, exportselection = False)
+        self.listbox.pack(side = "left", fill = "y")
+        scroll = tk.Scrollbar(side, command = self.listbox.yview)
+        scroll.pack(side = "left", fill = "y")
+        self.listbox.config(yscrollcommand = scroll.set)
+        self.listbox.bind("<<ListboxSelect>>", lambda e: self.on_select_image())
+        self.views = {}
+        for title in ("Original", "Result outline", "Mask"):
+            box = tk.Frame(body)
+            box.pack(side = "left", padx = 6)
+            tk.Label(box, text = title).pack()
+            label = tk.Label(box, width = DISPLAY_SIZE, height = DISPLAY_SIZE, bg = "black")
+            label.pack()
+            self.views[title] = label
+    #Show an array in one of the views (the label keeps a reference so the image is not garbage collected)
+    def show(self, title, array):
+        photo = to_photo(array)
+        self.views[title].config(image = photo, width = DISPLAY_SIZE, height = DISPLAY_SIZE)
+        self.views[title].image = photo
 
-    # ---- 1. windowing + normalization -------------------------------------
-    raw_gray = io.normalize_0_255(np.clip(hu, -1024, 1024), -1024, 1024)   # "no windowing"
-    liver_win = io.hu_to_gray(hu, *io.LIVER_WINDOW)
-    wide_win = io.hu_to_gray(hu, *io.WIDE_WINDOW)
-
-    fig, ax = plt.subplots(1, 3, figsize=(15, 5))
-    for a, im, t in zip(ax, [raw_gray, wide_win, liver_win],
-                        ["Full HU range (-1024..1024)", "Window L40/W400", "Window L50/W350"]):
-        a.imshow(im, cmap="gray", vmin=0, vmax=255); a.set_title(t); a.axis("off")
-    fig.tight_layout(); fig.savefig(out / "01_windowing.png", dpi=120); plt.close(fig)
-
-    # ---- 2. denoising comparison (with synthetic noise for a PSNR reference) ----
-    clean = liver_win
-    noisy = e.add_gaussian_noise(clean, sigma=12)
-    filt = {
-        "Noisy": noisy,
-        "Gaussian": e.gaussian_smooth(noisy, 1.5),
-        "Median": e.median_smooth(noisy, 5),
-        "Bilateral": e.bilateral_smooth(noisy),
-        "Anisotropic": e.anisotropic_diffusion(noisy),
-    }
-    liver, tumor = mask >= 1, mask == 2
-    parenchyma = mask == 1
-    ring = e.surrounding_ring(liver) & e.body_mask(hu)
-
-    rows = []
-    for name, im in filt.items():
-        rows.append((name, e.psnr(clean, im),
-                     e.cnr(im, liver, ring), e.cnr(im, parenchyma, tumor)))
-    fig, ax = plt.subplots(1, 5, figsize=(22, 5))
-    for a, (n, im) in zip(ax, filt.items()):
-        a.imshow(im, cmap="gray", vmin=0, vmax=255); a.set_title(n); a.axis("off")
-    fig.tight_layout(); fig.savefig(out / "02_denoising.png", dpi=110); plt.close(fig)
-
-    # ---- 3. histogram enhancement ----------------------------------------
-    smooth = filt["Bilateral"]
-    he, cl = e.histogram_equalize(smooth), e.clahe_equalize(smooth, 2.0, (8, 8))
-    for name, im in [("Bilateral+HE", he), ("Bilateral+CLAHE", cl)]:
-        rows.append((name, e.psnr(clean, im),
-                     e.cnr(im, liver, ring), e.cnr(im, parenchyma, tumor)))
-    fig, ax = plt.subplots(2, 3, figsize=(15, 9))
-    for j, (im, t) in enumerate([(smooth, "Bilateral"), (he, "+ HE"), (cl, "+ CLAHE")]):
-        ax[0, j].imshow(im, cmap="gray", vmin=0, vmax=255); ax[0, j].set_title(t); ax[0, j].axis("off")
-        ax[1, j].hist(im.ravel(), 256, range=(0, 255)); ax[1, j].set_title("histogram")
-    fig.tight_layout(); fig.savefig(out / "03_hist.png", dpi=110); plt.close(fig)
-
-    # ---- 4. frequency domain ---------------------------------------------
-    blp, Hb = e.butterworth_lowpass(noisy, d0=70, order=2)
-    homo, Hh = e.homomorphic(liver_win)
-    for name, im in [("Butterworth LP", blp), ("Homomorphic", homo)]:
-        rows.append((name, e.psnr(clean, im),
-                     e.cnr(im, liver, ring), e.cnr(im, parenchyma, tumor)))
-    fig, ax = plt.subplots(2, 3, figsize=(15, 9))
-    ax[0, 0].imshow(e.log_magnitude_spectrum(clean), cmap="magma"); ax[0, 0].set_title("log|F| clean")
-    ax[0, 1].imshow(e.log_magnitude_spectrum(noisy), cmap="magma"); ax[0, 1].set_title("log|F| noisy")
-    ax[0, 2].imshow(Hb, cmap="gray"); ax[0, 2].set_title("BLPF transfer fn (D0=70, n=2)")
-    ax[1, 0].imshow(blp, cmap="gray"); ax[1, 0].set_title("Butterworth LP of noisy")
-    ax[1, 1].imshow(homo, cmap="gray"); ax[1, 1].set_title("Homomorphic")
-    ax[1, 2].imshow(Hh, cmap="gray"); ax[1, 2].set_title("Homomorphic transfer fn")
-    for a in ax.ravel(): a.axis("off")
-    fig.tight_layout(); fig.savefig(out / "04_frequency.png", dpi=110); plt.close(fig)
-
-    # ---- metrics table ----------------------------------------------------
-    print(f"patient {pid} slice {idx[int(pos)]}: liver px={int(liver.sum())} tumor px={int(tumor.sum())}")
-    print(f"{'method':18s} {'PSNR(dB)':>9s} {'CNR liver/ring':>15s} {'CNR liver/tumor':>16s}")
-    for n, p, c1, c2 in rows:
-        print(f"{n:18s} {p:9.2f} {c1:15.2f} {c2:16.2f}")
-
+#==============================
+#Task 2: Behavior of the window
+#==============================
+#--- Section 1: Member and image selection ---
+    #Member (1-4) currently chosen
+    def member(self):
+        return self.member_box.current() + 1
+    #Algorithm number (0 or 1) currently chosen
+    def which(self):
+        return max(self.algorithm_box.current(), 0)
+    #A new member: refill the algorithm box and the image list, then show the first image
+    def on_member_change(self):
+        member = self.member()
+        self.algorithm_box.config(values = [algorithm_text(member, w) for w in range(2)])
+        self.algorithm_box.current(0)
+        table = mem.member_table(member)
+        self.rows = [r for _, r in table.iterrows()]
+        self.listbox.delete(0, "end")
+        for r in self.rows:
+            has_organ = int(r["has_organ"]) if "has_organ" in table.columns else 1
+            self.listbox.insert("end", f"{r['split']} | {Path(r['image']).name} | {'organ' if has_organ else 'no organ'}")
+        if self.rows:
+            self.listbox.selection_set(0)
+            self.on_select_image()
+    #A new image from the member's list: load it with its ground truth and segment it
+    def on_select_image(self):
+        picked = self.listbox.curselection()
+        if not picked:
+            return
+        r = self.rows[picked[0]]
+        self.gray = mem.load_image(r["image"])
+        self.truth = mem.binary_mask(mem.load_image(r["mask"]), MEMBER_ORGAN[self.member()])
+        self.run()
+    #Any image file (for example a test image from the lecturer): no ground truth is available
+    def open_file(self):
+        path = filedialog.askopenfilename(filetypes = [("Images", "*.png *.jpg *.jpeg *.bmp *.tif *.tiff")])
+        if not path:
+            return
+        img = Image.open(path).convert("L")
+        if img.size != (IMAGE_SIZE, IMAGE_SIZE):
+            img = img.resize((IMAGE_SIZE, IMAGE_SIZE), Image.BICUBIC)
+        self.gray, self.truth = np.array(img), None
+        self.listbox.selection_clear(0, "end")
+        self.run()
+#--- Section 2: Segmentation and display ---
+    #Run the chosen algorithm of the chosen member on the current image and update the three views
+    def run(self):
+        if self.gray is None:
+            return
+        member, which = self.member(), self.which()
+        self.status.config(text = "Segmenting...")
+        self.root.update_idletasks()
+        try:
+            out = pipe.segment_for_display(member, which, self.gray, self.truth, self.show_truth.get())
+        except Exception as err:
+            messagebox.showerror("Segmentation failed", str(err))
+            return
+        self.show("Original", self.gray)
+        self.show("Result outline", out["overlay"])
+        self.show("Mask", (out["mask"] * 255).astype(np.uint8))
+        text = (f"{member_text(member)} | {algorithm_text(member, which)} | found {out['area']} px "
+                f"({MEMBER_ORGAN[member]} {'present' if out['present'] else 'not found'})")
+        if out["dice"] is not None:
+            text += f" | Dice {out['dice']:.3f}, IoU {out['iou']:.3f} against the ground truth"
+        else:
+            text += " | no ground truth for this image"
+        self.status.config(text = text)
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
-        sys.exit(__doc__)
-    main(*sys.argv[1:])
+    root = tk.Tk()
+    PrototypeApp(root)
+    root.mainloop()
