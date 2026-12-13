@@ -5,7 +5,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 import utilities as util
 import features as feat
 import segmentation as seg
-from classifiers import CLASSIFIERS, make_pipeline, make_folds, tune_classifier, cross_validate_model, summarize_folds, evaluate_model
+from classifiers import tune_classifier, cross_validate_model, summarize_folds, evaluate_model
 #Phase 3: ROI-level Classification (extra analysis)
 #Classifying a soft-tissue ROI as Healthy Tissue (class 0) or Tumor (class 1)
 #The classifiers and cross-validation are in classifiers.py

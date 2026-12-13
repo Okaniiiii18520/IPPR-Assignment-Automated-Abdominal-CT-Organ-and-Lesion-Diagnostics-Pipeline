@@ -34,7 +34,7 @@ def candidate_slices(manifest, organ):
         return manifest[manifest.liver_px >= MIN_LIVER_PX]
     return manifest[manifest.tumor_px >= MIN_TUMOR_PX]
 #Candidate no-organ slices of one organ type
-#liver members: slices without liver (other manifest); tumor members: liver slices without tumor
+#liver members: slices without liver (no_liver manifest); tumor members: liver slices without tumor
 def negative_candidates(organ, liver_manifest, no_liver_manifest):
     if organ == "liver":
         return None if no_liver_manifest is None else no_liver_manifest[no_liver_manifest.liver_px == 0]
@@ -54,7 +54,8 @@ def spread(df, n):
 def choose_images(cand, patients, rng):
     patients = list(rng.permutation(patients))
     test_pids, n_test = [], 0
-    for p in patients:                                  #take patients into the test set until >= 10 images
+    #Take patients into the test set until >= 10 images
+    for p in patients:
         if n_test >= N_TEST:
             break
         test_pids.append(p)

@@ -178,9 +178,12 @@ MEMBER_SPATIAL = {1: ("bilateral", "median"),
                   2: ("bilateral", "gaussian"),
                   3: ("anisotropic", "median"),
                   4: ("anisotropic", "gaussian")}
-#Frequency pair (low-pass, high-pass). Change here once the lecturer confirms which two are required;
+#Frequency pair of each member (low-pass, high-pass). Every member uses a different combination;
 #homomorphic is also available as a frequency-domain option
-FREQUENCY_PAIR = ("butterworth_lowpass", "gaussian_highpass")
+MEMBER_FREQUENCY = {1: ("butterworth_lowpass", "gaussian_highpass"),
+                    2: ("gaussian_lowpass", "butterworth_highpass"),
+                    3: ("ideal_lowpass", "gaussian_highpass"),
+                    4: ("butterworth_lowpass", "ideal_highpass")}
 #Every algorithm as a function img (uint8) -> img (uint8)
 ALGORITHMS = {
     "he": histogram_equalize,
@@ -199,5 +202,5 @@ ALGORITHMS = {
 }
 #Ordered {name: function} of the six algorithms of one member (1-4)
 def member_algorithms(member):
-    names = ["he", "clahe", *MEMBER_SPATIAL[member], *FREQUENCY_PAIR]
+    names = ["he", "clahe", *MEMBER_SPATIAL[member], *MEMBER_FREQUENCY[member]]
     return {n: ALGORITHMS[n] for n in names}

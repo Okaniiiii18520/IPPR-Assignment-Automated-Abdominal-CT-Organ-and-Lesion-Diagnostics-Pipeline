@@ -50,8 +50,7 @@ def evaluate_member_segmentation(member, split = "train"):
             pred = seg.segment(gray, member, which)
             rows.append({"Image": name, "Algorithm": alg, "dice": met.dice_score(truth, pred), "iou": met.iou_score(truth, pred)})
     per_image = pd.DataFrame(rows)
-    summary = per_image.groupby("Algorithm", sort = False).agg(dice = ("dice", "mean"), iou = ("iou", "mean"),
-                                                                share_dice_ok = ("dice", lambda d: float((d >= TARGET_DICE).mean())))
+    summary = per_image.groupby("Algorithm", sort = False).agg(dice = ("dice", "mean"), iou = ("iou", "mean"), share_dice_ok = ("dice", lambda d: float((d >= TARGET_DICE).mean())))
     return per_image, summary
 
 #================================
@@ -93,9 +92,9 @@ def run_member_pipeline(member, which = 0):
         out["phase3"], out["tables"] = None, str(err)
     return out
 
-#==========================================
+#======================================
 #Task 5: Prototype Support (Phases 1-3)
-#==========================================
+#======================================
 #--- Section 1: One image for the interface ---
 #Everything the prototype window shows for one image, from the member's algorithm number 'which' (0 or 1)
 #truth = ground-truth organ mask (boolean) if known, show_truth = also draw its outline in green
