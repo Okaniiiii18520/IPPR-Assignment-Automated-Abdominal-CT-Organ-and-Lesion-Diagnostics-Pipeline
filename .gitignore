@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Editor and tool folders
+.qodo/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Large intermediate data (rebuilt by extract.py from the .nii files)
+data/liver_slices/
+data/no_liver_slices/
+
+# Raw CT volumes and temporary archives
+*.nii
+*.nii.gz
+*.zip
+
+# Saved models
+models/*.pkl
+models/*.joblib
