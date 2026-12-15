@@ -36,7 +36,7 @@ def evaluate_member_enhancement(member, split = "train"):
 #--- Section 1: Two algorithms on one member's images ---
 #Share of images that must reach this Dice score for the member's requirement (75 %)
 TARGET_DICE = 0.75
-#Dice and IoU of both algorithms of a member against the ground-truth mask. Returns (per_image table, summary table with mean Dice, mean IoU and the share of images with Dice >= TARGET_DICE)
+#Dice and IoU of both algorithms of a member against the ground-truth mask. The main score is the POOLED Dice / IoU (TP, FP and FN summed over all images of the split, see metrics.pooled_dice). The mean of the per-image scores and the share of images with Dice >= TARGET_DICE are kept as extra columns. Returns (per_image table, summary table)
 def evaluate_member_segmentation(member, split = "train"):
     organ = cls.member_organ(member)
     rows = []
@@ -44,9 +44,15 @@ def evaluate_member_segmentation(member, split = "train"):
         truth = mem.binary_mask(gt, organ)
         for which, alg in enumerate(seg.MEMBER_ALGORITHMS[member]):
             pred = seg.segment(gray, member, which)
-            rows.append({"Image": name, "Algorithm": alg, "dice": met.dice_score(truth, pred), "iou": met.iou_score(truth, pred)})
+            tp, fp, fn = met.overlap_counts(pred, truth)
+            rows.append({"Image": name, "Algorithm": alg, "dice": met.dice_score(truth, pred), "iou": met.iou_score(truth, pred), "tp": tp, "fp": fp, "fn": fn})
     per_image = pd.DataFrame(rows)
-    summary = per_image.groupby("Algorithm", sort = False).agg(dice = ("dice", "mean"), iou = ("iou", "mean"), share_dice_ok = ("dice", lambda d: float((d >= TARGET_DICE).mean())))
+    summary = per_image.groupby("Algorithm", sort = False).apply(lambda g: pd.Series({
+        "dice": met.pooled_dice(g["tp"], g["fp"], g["fn"]),
+        "iou": met.pooled_iou(g["tp"], g["fp"], g["fn"]),
+        "mean_dice": g["dice"].mean(),
+        "mean_iou": g["iou"].mean(),
+        "share_dice_ok": float((g["dice"] >= TARGET_DICE).mean())}))
     return per_image, summary
 
 #================================

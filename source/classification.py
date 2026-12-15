@@ -55,12 +55,14 @@ SMALL_GRIDS = {
     "knn": {"clf__n_neighbors": [3, 5, 7], "clf__weights": ["uniform", "distance"]},
     "rf": {"clf__max_depth": [2, 3, None], "clf__min_samples_leaf": [1, 2]},
 }
+#The other classifiers keep the grids defined in classifiers.py (they are already small)
+SMALL_GRIDS.update({n: g for n, (_, g) in clf.CLASSIFIERS.items() if n not in SMALL_GRIDS})
 #Choose the hyper-parameters of one classifier with 5-fold cross-validation using the small grids
 def tune_classifier(name, X, y, groups, seed = 0):
     return clf.tune_classifier(name, X, y, groups, seed, SMALL_GRIDS)
 #--- Section 2: Experiment of one member ---
 #Runs one member's full experiment: for each classifier, tune and cross-validate on the training images, then evaluate once on the test images. Needs images with and without the organ in both the training and test sets
-def run_member_classification(member, which = 0, names = ("svm", "knn", "rf"), seed = 42):
+def run_member_classification(member, which = 0, names = tuple(clf.CLASSIFIERS), seed = 42):
     train = build_image_table(member, which, "train")
     test = build_image_table(member, which, "test")
     for part, t in (("train", train), ("test", test)):

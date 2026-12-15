@@ -21,6 +21,18 @@ def iou_score(pred, gt, empty_value = 1.0):
     if union == 0:
         return empty_value
     return float(np.logical_and(pred, gt).sum() / union)
+#--- Section 3: Pooled (global) Dice and IoU ---
+#Counts of true positives, false positives and false negatives of one mask pair, which can be summed over many images
+def overlap_counts(pred, gt):
+    pred, gt = pred.astype(bool), gt.astype(bool)
+    return int(np.logical_and(pred, gt).sum()), int(np.logical_and(pred, ~gt).sum()), int(np.logical_and(~pred, gt).sum())
+#Pooled Dice = 2 TP / (2 TP + FP + FN) with the counts summed over all images, so every pixel counts equally and large lesions weigh more than small ones. Pooled IoU = TP / (TP + FP + FN)
+def pooled_dice(tp, fp, fn):
+    tp, fp, fn = float(np.sum(tp)), float(np.sum(fp)), float(np.sum(fn))
+    return 2.0 * tp / (2.0 * tp + fp + fn) if 2.0 * tp + fp + fn > 0 else 1.0
+def pooled_iou(tp, fp, fn):
+    tp, fp, fn = float(np.sum(tp)), float(np.sum(fp)), float(np.sum(fn))
+    return tp / (tp + fp + fn) if tp + fp + fn > 0 else 1.0
 #Mean and standard deviation of a list of scores, ignoring NaN values
 def summarize_scores(scores):
     s = np.asarray(scores, dtype = np.float64)

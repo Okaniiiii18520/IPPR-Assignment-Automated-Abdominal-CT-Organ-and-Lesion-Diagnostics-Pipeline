@@ -1,13 +1,17 @@
 import numpy as np
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.ensemble import AdaBoostClassifier, GradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GridSearchCV, StratifiedGroupKFold, StratifiedKFold
+from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
 import metrics as met
 #Phase 3: Pattern Classification (classical classifiers)
-#Only classical classifiers are used (SVM, k-NN, Random Forest), with no pre-trained or deep-learning models. They are shared by classification.py (image level) and classification_roi.py (ROI level)
+#Only classical classifiers are used (ten of them: SVM with RBF and linear kernels, k-NN, Random Forest, logistic regression, decision tree, Gaussian naive Bayes, LDA, gradient boosting and AdaBoost), with no pre-trained or deep-learning models. They are shared by classification.py (image level) and classification_roi.py (ROI level)
 
 #==============================
 #Task 1: Pattern Classification
@@ -18,6 +22,13 @@ CLASSIFIERS = {
     "svm": (SVC(kernel = "rbf", class_weight = "balanced"), {"clf__C": [0.5, 1, 4, 16], "clf__gamma": ["scale", 0.01, 0.05]}),
     "knn": (KNeighborsClassifier(), {"clf__n_neighbors": [3, 5, 9, 15], "clf__weights": ["uniform", "distance"]}),
     "rf": (RandomForestClassifier(n_estimators = 200, class_weight = "balanced", random_state = 0), {"clf__max_depth": [3, 5, None], "clf__min_samples_leaf": [1, 3]}),
+    "svm_linear": (SVC(kernel = "linear", class_weight = "balanced"), {"clf__C": [0.1, 1, 10]}),
+    "logreg": (LogisticRegression(class_weight = "balanced", max_iter = 2000), {"clf__C": [0.1, 1, 10]}),
+    "tree": (DecisionTreeClassifier(class_weight = "balanced", random_state = 0), {"clf__max_depth": [2, 3, 5], "clf__min_samples_leaf": [1, 3]}),
+    "nb": (GaussianNB(), {"clf__var_smoothing": [1e-9, 1e-6, 1e-3]}),
+    "lda": (LinearDiscriminantAnalysis(solver = "lsqr"), {"clf__shrinkage": [None, 0.3, "auto"]}),
+    "gb": (GradientBoostingClassifier(random_state = 0), {"clf__n_estimators": [50, 100], "clf__max_depth": [2, 3]}),
+    "ada": (AdaBoostClassifier(random_state = 0), {"clf__n_estimators": [50, 100], "clf__learning_rate": [0.5, 1.0]}),
 }
 #Pipeline (scaler + classifier) for the given classifier name
 def make_pipeline(name):
