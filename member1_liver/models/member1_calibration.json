@@ -1,0 +1,10 @@
+{
+  "liver_ref": 141.0,
+  "liver_sd": 5.987557452436491,
+  "liver_centroid_frac": [
+    0.28525083126400685,
+    0.45758919538714943
+  ],
+  "n_train_slices": 40,
+  "phase1": "{\"params\": {\"bilateral\": {\"d\": 5, \"sigma_color\": 25, \"sigma_space\": 25}, \"blpf\": {\"d0\": 60, \"order\": 2}, \"clahe\": {\"clip\": 1.0, \"tile\": 8}, \"he\": {}, \"homomorphic\": {\"c\": 1.0, \"d0\": 80, \"gamma_h\": 1.2, \"gamma_l\": 0.8}, \"median\": {\"k\": 7}}, \"selected\": \"blpf\", \"selected_tumour\": \"blpf\"}"
+}

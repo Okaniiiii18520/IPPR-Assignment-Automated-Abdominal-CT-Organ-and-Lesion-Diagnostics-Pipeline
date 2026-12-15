@@ -1,0 +1,11 @@
+# Streamlit settings for the group prototype (read when the app is started from the Implementation folder)
+[client]
+toolbarMode = "viewer"          # hides the developer "Deploy" menu
+showSidebarNavigation = true
+
+[theme]
+base = "light"
+primaryColor = "#1e6eff"        # same blue as the prediction outline
+
+[browser]
+gatherUsageStats = false

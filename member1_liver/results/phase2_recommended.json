@@ -1,0 +1,22 @@
+{
+  "best_liver_strategy": "B",
+  "best_open_radius": 5,
+  "best_rg_k": 2.5,
+  "best_phase1_input_for_B": "blpf",
+  "best_strategy_by_train_dice": "B",
+  "final": {
+    "strategy": "B",
+    "phase1_input": "blpf",
+    "train_dice": 0.932,
+    "test_dice": 0.846,
+    "train_iou": 0.878,
+    "test_iou": 0.767,
+    "meets_75pct_test": true
+  },
+  "no_liver_images_correct_empty": {
+    "A_test": "0/10",
+    "A_train": "0/10",
+    "B_test": "0/10",
+    "B_train": "1/10"
+  }
+}

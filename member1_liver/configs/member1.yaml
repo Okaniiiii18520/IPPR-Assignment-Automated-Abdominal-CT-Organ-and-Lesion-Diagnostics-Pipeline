@@ -1,0 +1,123 @@
+# =============================================================================
+# Member 1 configuration - LiTS LIVER pipeline (organ: liver)
+# Every tunable parameter lives here (nothing is hard-coded in src/).
+# Structure follows the lecturer's requirements (lecture 26 Nov 2026):
+#   Phase 1: 6 enhancement algorithms on the original image -> best one selected
+#   Phase 2: 2 segmentation algorithms from 2 categories on the enhanced image
+#   Phase 3: >= 10 features per image -> Excel table -> classifiers (Liver, Tumour)
+# =============================================================================
+member: member1
+member_name: Shaad              # shown in the group app and the group feature table
+organ: liver
+seed: 42
+
+paths:
+  data_dir: data            # exported slices + manifest.csv (scripts/export_lits.py)
+  results_dir: results      # CSVs, Excel table + figures for the report
+  models_dir: models        # calibration + trained classifiers
+
+# ----------------------------------------------------------------------------
+# Input images: 8-bit grey PNGs (data/<id>.png). No Hounsfield units are used
+# anywhere (lecture 3 Dec). Masks come from the image itself:
+#   body   = grey > body_grey -> opening -> largest component -> fill holes
+#   bright = grey >= bright_grey inside the body (bone, contrast vessels): never liver
+# ----------------------------------------------------------------------------
+body_grey: 0
+bright_grey: 235
+
+# ----------------------------------------------------------------------------
+# Phase 1 - six enhancement algorithms (2 histogram, 2 spatial, 2 frequency)
+# ----------------------------------------------------------------------------
+phase1:
+  params:
+    he: {}                                   # global HE, CDF inside the body mask
+    clahe: {clip: 1.0, tile: 8}
+    median: {k: 7}
+    bilateral: {d: 5, sigma_color: 25, sigma_space: 25}
+    blpf: {d0: 60, order: 2}                 # cut-off in pixels of the 512x512 image
+    homomorphic: {d0: 80, gamma_l: 0.8, gamma_h: 1.2, c: 1.0}
+  # Parameter grids swept on the 40 TRAIN images (results/phase1_tuning.csv); the
+  # values in `params` above are the best of each grid by the selection rule below.
+  grids:
+    clahe: [{clip: 1.0}, {clip: 2.0}, {clip: 3.0}]
+    median: [{k: 3}, {k: 5}, {k: 7}]
+    bilateral: [{d: 5, sigma_color: 25, sigma_space: 25}, {d: 9, sigma_color: 50, sigma_space: 75},
+                {d: 9, sigma_color: 75, sigma_space: 75}]
+    blpf: [{d0: 20}, {d0: 40}, {d0: 60}, {d0: 80}]
+    homomorphic: [{d0: 30, gamma_l: 0.5, gamma_h: 1.5}, {d0: 30, gamma_l: 0.8, gamma_h: 1.2},
+                  {d0: 80, gamma_l: 0.5, gamma_h: 1.5}, {d0: 80, gamma_l: 0.8, gamma_h: 1.2},
+                  {d0: 80, gamma_l: 0.9, gamma_h: 1.5}]
+  selected: blpf                 # best Phase 1 output -> Phase 2 (see results/phase1_summary.csv)
+  selected_tumour: blpf           # image used for the tumour-candidate features in Phase 3
+  # supplementary noise test for the two spatial filters
+  noise_sigmas: [5, 10, 20]
+  streak: {n_streaks: 14, amplitude: 25}
+  # Selection rule (used both inside each grid and across the six algorithms):
+  # highest mean liver CNR among outputs that stay faithful to the original image
+  # (mean PSNR >= min_psnr_db) and keep the liver boundary (edge strength >= min_edge_kept
+  # of the original). Without the edge condition, CNR alone rewards heavy blurring.
+  min_psnr_db: 20
+  min_edge_kept: 0.70
+  n_figure_slices: 3
+
+# ----------------------------------------------------------------------------
+# Phase 2 - liver segmentation: A thresholding (Multi-Otsu) vs B region-based (region growing)
+# ----------------------------------------------------------------------------
+liver:
+  strategy: B                    # A = Multi-Otsu, B = seeded region growing. Chosen on TRAIN Dice:
+                                 # B 0.932 vs A 0.801 (with morphology, 40 train images)
+  seed_mode: atlas               # B: atlas = mean liver centroid from TRAIN GT (independent of A)
+  otsu_classes: 3
+  # Liver brightness reference (no HU): per-image histogram mode in the liver region
+  # ("adaptive") or the TRAIN median ("global"). Chosen on TRAIN Dice:
+  #   A: adaptive 0.804 vs global 0.657
+  #   B: seed target global + band centred on the global value + fallback seed = 0.911
+  #      (adaptive seed 0.888, band centred on the seed 0.901, no fallback 0.891)
+  adaptive_level_A: true
+  seed_level: global             # B: seed search target
+  band_center: global            # B: centre of the growth band
+  rg_min_body_frac: 0.02         # B: region < 2 % of the body -> retry with the Multi-Otsu seed
+  level_x_frac: 0.5
+  level_y_frac: 0.6
+  open_radius: 5                 # disk SE radius for opening (train sweep for B: r=5 mean 0.932, worst image 0.772)
+  close_radius: 9                # disk SE radius for closing
+  open_radius_grid: [3, 5, 7, 9, 11]
+  rg_k: 2.5                      # |I(p) - mean_R| <= k * sigma_seed
+  rg_k_grid: [2.0, 2.5, 3.0]
+  rg_k_min: 1.0                  # adaptive k: on a leak, retry with k - 0.5 down to this
+  rg_domain_open: true           # grow only inside the opened liver-intensity band (cuts bridges)
+  rg_seed_erode: 7
+  rg_sigma_window: 7
+  rg_sigma_min: 4.0
+  seed_search_radius: 15
+  rg_max_body_frac: 0.25         # leak guard: a liver slice rarely covers > 25% of the body
+  region_max_x_frac: 0.60        # liver prior: centroid in the left part of the body bbox
+  region_max_y_frac: 0.75        #              and in the upper part
+  target_dice: 0.75              # lecturer: segmentation accuracy must be at least 75%
+
+# Tumour candidates inside the predicted liver (used only as Phase 3 features)
+tumour:
+  strategy: A                    # A = Multi-Otsu darkest class inside the liver
+  minima_radius: 5
+  roi_erode: 3
+  otsu_classes: 3
+  min_contrast: 10.0             # grey levels (lesion darker than the surrounding liver)
+  rg_k: 2.0
+  open_radius: 2
+  min_area_mm2: 20.0
+
+# ----------------------------------------------------------------------------
+# Phase 3 - image-level features -> Excel table -> classification
+# ----------------------------------------------------------------------------
+features:
+  glcm_levels: 32
+  glcm_distances: [1, 2]
+  min_liver_px: 50               # smaller segmentations count as "nothing found" (all features 0)
+
+classifier:
+  labels: [liver, tumour]        # one column each in the Excel table (1 = present, 0 = absent)
+  C_grid: [0.1, 1, 10, 100]
+  gamma_grid: [scale, 0.01, 0.1, 1]
+  knn_k_grid: [1, 3, 5, 7]       # k-NN comparison classifier
+  cv_folds: 5
+  scoring: balanced_accuracy      # mean of sensitivity and specificity: an "always yes" or "always no" model scores 0.5

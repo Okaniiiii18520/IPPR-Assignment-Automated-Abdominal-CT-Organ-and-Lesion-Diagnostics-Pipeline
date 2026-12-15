@@ -1,0 +1,116 @@
+{
+  "liver": {
+    "train_images": "all",
+    "train_counts": {
+      "present": 40,
+      "absent": 10
+    },
+    "test_counts": {
+      "present": 10,
+      "absent": 10
+    },
+    "svm": {
+      "cv": {
+        "n_splits": 5,
+        "best_params": {
+          "svm__C": 10.0,
+          "svm__gamma": "scale"
+        },
+        "cv_mean": 0.975,
+        "cv_std": 0.049999999999999996,
+        "scoring": "balanced_accuracy"
+      },
+      "test": {
+        "accuracy": 0.95,
+        "sensitivity": 0.9,
+        "specificity": 1.0,
+        "precision": 1.0,
+        "f1": 0.9473684210526316,
+        "tn": 10.0,
+        "fp": 0.0,
+        "fn": 1.0,
+        "tp": 9.0
+      }
+    },
+    "knn": {
+      "cv": {
+        "n_splits": 5,
+        "best_params": {
+          "knn__n_neighbors": 1
+        },
+        "cv_mean": 0.9,
+        "cv_std": 0.1224744871391589,
+        "scoring": "balanced_accuracy"
+      },
+      "test": {
+        "accuracy": 0.9,
+        "sensitivity": 1.0,
+        "specificity": 0.8,
+        "precision": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "tn": 8.0,
+        "fp": 2.0,
+        "fn": 0.0,
+        "tp": 10.0
+      }
+    },
+    "chosen": "svm"
+  },
+  "tumour": {
+    "train_images": "images with liver",
+    "train_counts": {
+      "present": 20,
+      "absent": 20
+    },
+    "test_counts": {
+      "present": 7,
+      "absent": 3
+    },
+    "svm": {
+      "cv": {
+        "n_splits": 5,
+        "best_params": {
+          "svm__C": 10.0,
+          "svm__gamma": 0.1
+        },
+        "cv_mean": 0.8,
+        "cv_std": 0.1695582495781317,
+        "scoring": "balanced_accuracy"
+      },
+      "test": {
+        "accuracy": 0.3,
+        "sensitivity": 0.0,
+        "specificity": 1.0,
+        "precision": NaN,
+        "f1": NaN,
+        "tn": 3.0,
+        "fp": 0.0,
+        "fn": 7.0,
+        "tp": 0.0
+      }
+    },
+    "knn": {
+      "cv": {
+        "n_splits": 5,
+        "best_params": {
+          "knn__n_neighbors": 1
+        },
+        "cv_mean": 0.725,
+        "cv_std": 0.31024184114977144,
+        "scoring": "balanced_accuracy"
+      },
+      "test": {
+        "accuracy": 0.5,
+        "sensitivity": 0.42857142857142855,
+        "specificity": 0.6666666666666666,
+        "precision": 0.75,
+        "f1": 0.5454545454545454,
+        "tn": 2.0,
+        "fp": 1.0,
+        "fn": 4.0,
+        "tp": 3.0
+      }
+    },
+    "chosen": "svm"
+  }
+}

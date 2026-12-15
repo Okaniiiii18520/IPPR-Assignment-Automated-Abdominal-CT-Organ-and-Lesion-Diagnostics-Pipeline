@@ -1,0 +1,21 @@
+Image,image_id,case,tag,Liver_true,Liver_pred,Tumour_true,Tumour_pred,correct
+Image 51,case002_s382,case002,healthy,1,1,0,0,True
+Image 52,case002_s411,case002,healthy,1,1,0,0,True
+Image 53,case002_s450,case002,tumour,1,0,1,0,False
+Image 54,case002_s458,case002,tumour,1,1,1,0,False
+Image 55,case003_s361,case003,tumour,1,1,1,0,False
+Image 56,case003_s364,case003,tumour,1,1,1,0,False
+Image 57,case003_s405,case003,healthy,1,1,0,0,True
+Image 58,case004_s437,case004,tumour,1,1,1,0,False
+Image 59,case004_s485,case004,tumour,1,1,1,0,False
+Image 60,case004_s534,case004,tumour,1,1,1,0,False
+Image 61,case002_s215,case002,no_liver,0,0,0,0,True
+Image 62,case002_s246,case002,no_liver,0,0,0,0,True
+Image 63,case002_s277,case002,no_liver,0,0,0,0,True
+Image 64,case002_s308,case002,no_liver,0,0,0,0,True
+Image 65,case003_s196,case003,no_liver,0,0,0,0,True
+Image 66,case003_s239,case003,no_liver,0,0,0,0,True
+Image 67,case003_s283,case003,no_liver,0,0,0,0,True
+Image 68,case004_s241,case004,no_liver,0,0,0,0,True
+Image 69,case004_s322,case004,no_liver,0,0,0,0,True
+Image 70,case004_s702,case004,no_liver,0,0,0,0,True
