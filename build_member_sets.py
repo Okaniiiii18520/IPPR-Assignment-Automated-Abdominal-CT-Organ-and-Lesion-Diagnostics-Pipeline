@@ -7,10 +7,8 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent / "source"))
 import utilities as util
 #Build the four per-member image sets (run once, after extract.py)
-#Members 1 and 2 -> liver segmentation, members 3 and 4 -> tumor segmentation
-#Patients are split into 4 disjoint groups, so no image (and no patient) is shared between members
-#Each member gets N_TRAIN + N_TEST = 50 images WITH the organ: the test images come from patients that are
-#not used for that member's training images. On top of that every member gets images WITHOUT the organ:
+#Members 1 and 2 do liver segmentation and members 3 and 4 do tumor segmentation. Patients are split into 4 disjoint groups, so no image (and no patient) is shared between members
+#Each member gets N_TRAIN + N_TEST = 50 images WITH the organ (the test images come from patients not used for that member's training images) plus images WITHOUT the organ:
 #Members 1-2 (liver): slices with no liver at all (data/no_liver_slices, made by extract.py --kind no_liver)
 #Members 3-4 (tumor): tumor-free liver slices (data/liver_slices)
 #Organ present file format: data/member<k>/{train,test}/{images,masks}/m<k>_p<patient>_s<slice>.png
@@ -24,8 +22,9 @@ import utilities as util
 DEFAULT_DATA_DIR = Path(__file__).parent / "data"
 N_TRAIN, N_TEST = 40, 10             #images with the organ
 N_NEG_TRAIN, N_NEG_TEST = 10, 5      #images without the organ
+MIN_TEST_PATIENTS = 3                #test images must come from at least this many patients (a single patient is not a varied test set)
 MIN_LIVER_PX = 3000                  #a liver slice must show a reasonable amount of liver
-MIN_TUMOR_PX = 50                    #a tumor slice must contain a visible tumor (selection rule)
+MIN_TUMOR_PX = 200                   #a tumor slice must contain at least this many tumor pixels (selection rule, same as extract.py)
 #member -> (organ, number of patients). 6 + 6 + 9 + 9 = 30 patients
 MEMBERS = {1: ("liver", 6), 2: ("liver", 6), 3: ("tumor", 9), 4: ("tumor", 9)}
 #Candidate slices of one organ type, from the liver_slices manifest
@@ -33,8 +32,7 @@ def candidate_slices(manifest, organ):
     if organ == "liver":
         return manifest[manifest.liver_px >= MIN_LIVER_PX]
     return manifest[manifest.tumor_px >= MIN_TUMOR_PX]
-#Candidate no-organ slices of one organ type
-#liver members: slices without liver (no_liver manifest); tumor members: liver slices without tumor
+#Candidate no-organ slices of one organ type: for liver members, slices without liver (no_liver manifest), and for tumor members, liver slices without tumor
 def negative_candidates(organ, liver_manifest, no_liver_manifest):
     if organ == "liver":
         return None if no_liver_manifest is None else no_liver_manifest[no_liver_manifest.liver_px == 0]
@@ -49,17 +47,19 @@ def spread(df, n):
 #Task 2: Assign patients and images
 #==================================
 #--- Section 1: Images with the organ ---
-#Choose 10 test images from held-out patients and 40 train images from the rest
-#Returns None if this patient group cannot supply 40 + 10 images
+#Chooses 10 test images from held-out patients and 40 train images from the rest. Returns None if this patient group cannot supply 40 + 10 images
 def choose_images(cand, patients, rng):
     patients = list(rng.permutation(patients))
     test_pids, n_test = [], 0
-    #Take patients into the test set until >= 10 images
+    #Take patients into the test set until there are >= 10 images from at least MIN_TEST_PATIENTS patients (patients without candidate slices are skipped)
     for p in patients:
-        if n_test >= N_TEST:
+        if n_test >= N_TEST and len(test_pids) >= MIN_TEST_PATIENTS:
             break
+        n_p = int((cand.patient == p).sum())
+        if n_p == 0:
+            continue
         test_pids.append(p)
-        n_test += int((cand.patient == p).sum())
+        n_test += n_p
     train_pids = [p for p in patients if p not in test_pids]
     test_pool = cand[cand.patient.isin(test_pids)]
     train_pool = cand[cand.patient.isin(train_pids)]
@@ -84,8 +84,7 @@ def assign(manifest):
             return seed, out
     raise RuntimeError("no valid assignment found")
 #--- Section 2: Images without the organ ---
-#Pick the no-organ images of one member from the same patients as its train / test organ images
-#Returns (train, test) tables; a table is empty (with a warning) if its patients have no suitable slices
+#Picks the no-organ images of one member from the same patients as its train / test organ images. Returns (train, test) tables, and a table is empty (with a warning) if its patients have no suitable slices
 def choose_negatives(k, organ, train, test, liver_manifest, no_liver_manifest):
     pool = negative_candidates(organ, liver_manifest, no_liver_manifest)
     if pool is None:
@@ -102,8 +101,7 @@ def choose_negatives(k, organ, train, test, liver_manifest, no_liver_manifest):
 #=======================
 #Task 3: Write the files
 #=======================
-#Write PNG images / masks of one member's split and return the rows for assignments.csv
-#src_dir = folder with the patient_<N>.npz files these slices come from, has_organ = 1 / 0
+#Writes PNG images / masks of one member's split and returns the rows for assignments.csv. src_dir = folder with the patient_<N>.npz files these slices come from, has_organ = 1 / 0
 def write_member(data_dir, src_dir, k, organ, split, df, has_organ):
     rows = []
     for pid, sub in df.groupby("patient"):

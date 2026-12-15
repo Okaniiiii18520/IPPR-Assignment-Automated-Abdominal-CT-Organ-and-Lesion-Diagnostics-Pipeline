@@ -10,8 +10,7 @@ from pathlib import Path
 #===================================================
 #Task 1: Image enhancement & Intensity normalization
 #===================================================
-#Soft-tissue/liver window (level, width) in HU.
-#[-125, 225] HU
+#Soft-tissue/liver window (level, width) in HU, which covers [-125, 225] HU
 LIVER_WINDOW = (50, 350)
 #[-160, 240] HU (used for comparison in the report)
 WIDE_WINDOW = (40, 400)
@@ -23,8 +22,7 @@ def list_patients(data_dir):
 #Load one patient. Returns (hu, mask, index) as arrays
 def load_patient(data_dir, pid):
     d = np.load(Path(data_dir) / f"patient_{pid}.npz")
-    # The extraction script stored slices rotated 180 deg from the standard radiological
-    # view (spine at top). Rotate both image and mask back: anterior up, liver on image left.
+    # The extraction script stored slices rotated 180 deg from the standard radiological view (spine at top), so rotate both image and mask back: anterior up, liver on the image left
     hu = np.rot90(d["hu"], 2, axes=(1, 2)).astype(np.float32)
     mask = np.rot90(d["mask"], 2, axes=(1, 2))
     return np.ascontiguousarray(hu), np.ascontiguousarray(mask), d["index"]

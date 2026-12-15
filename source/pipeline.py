@@ -7,8 +7,7 @@ import members as mem
 import metrics as met
 import segmentation as seg
 #Phases 1-3: Per-member Pipeline
-#End-to-end flow of one member (1-4): Phase 1 enhancement table -> Phase 2 segmentation table -> Phase 3 classification
-#Everything here only combines functions of the other modules, so it is the single place the notebooks and the prototype call
+#The end-to-end flow of one member (1-4): Phase 1 enhancement table, Phase 2 segmentation table, then Phase 3 classification. It only combines functions of the other modules, so the notebooks and the prototype call this one place
 #A tumor / organ must cover at least this many ground-truth pixels for PSNR / CNR to be measured on an image
 MIN_EVAL_PX = 50
 
@@ -16,9 +15,7 @@ MIN_EVAL_PX = 50
 #Task 1: Member Enhancement Evaluation (Phase 1)
 #===============================================
 #--- Section 1: Six algorithms on one member's images ---
-#PSNR and CNR of the member's six algorithms (HE, CLAHE, 2 spatial, 2 frequency), each applied to the ORIGINAL image
-#PSNR = original vs enhanced, CNR = organ vs surrounding ring of the enhanced image (cnr_original = before enhancement)
-#Returns (per_image table, summary table with the mean of every column per algorithm)
+#PSNR and CNR of the member's six algorithms (HE, CLAHE, 2 spatial, 2 frequency), each applied to the ORIGINAL image. PSNR compares original vs enhanced, and CNR compares the organ vs a surrounding ring in the enhanced image (cnr_original = before enhancement). Returns (per_image table, summary table with the mean of every column per algorithm)
 def evaluate_member_enhancement(member, split = "train"):
     organ = cls.member_organ(member)
     algorithms = enh.member_algorithms(member)
@@ -39,8 +36,7 @@ def evaluate_member_enhancement(member, split = "train"):
 #--- Section 1: Two algorithms on one member's images ---
 #Share of images that must reach this Dice score for the member's requirement (75 %)
 TARGET_DICE = 0.75
-#Dice and IoU of both algorithms of a member against the ground-truth mask
-#Returns (per_image table, summary table with mean Dice, mean IoU and the share of images with Dice >= TARGET_DICE)
+#Dice and IoU of both algorithms of a member against the ground-truth mask. Returns (per_image table, summary table with mean Dice, mean IoU and the share of images with Dice >= TARGET_DICE)
 def evaluate_member_segmentation(member, split = "train"):
     organ = cls.member_organ(member)
     rows = []
@@ -57,9 +53,7 @@ def evaluate_member_segmentation(member, split = "train"):
 #Task 3: Result Overlay (Phase 2)
 #================================
 #--- Section 1: Outline of a mask on the original image ---
-#Draw the outline of a mask on the original image (gray, or an RGB image that already has an outline) with a
-#semi-transparent line (alpha = 1 gives a solid line)
-#Returns an RGB uint8 image; the original pixels stay visible under the outline
+#Draws the outline of a mask on the original image (gray, or an RGB image that already has an outline) with a semi-transparent line (alpha = 1 gives a solid line). Returns an RGB uint8 image, and the original pixels stay visible under the outline
 def overlay_outline(gray, mask, color = (255, 0, 0), thickness = 1, alpha = 0.7):
     rgb = cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB) if gray.ndim == 2 else gray.copy()
     contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
@@ -71,8 +65,7 @@ def overlay_outline(gray, mask, color = (255, 0, 0), thickness = 1, alpha = 0.7)
     out[line > 0] = (alpha * layer[line > 0] + (1 - alpha) * rgb[line > 0]).astype(np.uint8)
     return out
 #--- Section 2: One image through the member's pipeline ---
-#Segment one original image with the member's algorithm number 'which' (0 or 1)
-#Returns (mask, overlay): the mask is the member's organ (members 1-2 liver, members 3-4 tumor)
+#Segments one original image with the member's algorithm number 'which' (0 or 1). Returns (mask, overlay), where the mask is the member's organ (members 1-2 liver, members 3-4 tumor)
 def process_image(member, gray, which = 0):
     mask = seg.segment(gray, member, which)
     return mask, overlay_outline(gray, mask)
@@ -81,9 +74,7 @@ def process_image(member, gray, which = 0):
 #Task 4: Full Pipeline of a Member (Phases 1-3)
 #==============================================
 #--- Section 1: Phase 1 + Phase 2 + Phase 3 in one call ---
-#Run all three phases of a member on the training images (Phase 3 on the whole table, if both classes exist)
-#Returns a dictionary with the Phase 1 summary, the Phase 2 summary and the Phase 3 results (None + message if the
-#images without the organ are not available yet)
+#Runs all three phases of a member on the training images (Phase 3 on the whole table, if both classes exist). Returns a dictionary with the Phase 1 summary, the Phase 2 summary and the Phase 3 results (None + a message if the images without the organ are not available yet)
 def run_member_pipeline(member, which = 0):
     out = {"phase1": evaluate_member_enhancement(member)[1], "phase2": evaluate_member_segmentation(member)[1]}
     try:
@@ -96,9 +87,7 @@ def run_member_pipeline(member, which = 0):
 #Task 5: Prototype Support (Phases 1-3)
 #======================================
 #--- Section 1: One image for the interface ---
-#Everything the prototype window shows for one image, from the member's algorithm number 'which' (0 or 1)
-#truth = ground-truth organ mask (boolean) if known, show_truth = also draw its outline in green
-#Returns a dictionary: mask, overlay (RGB), area (pixels), present (area >= minimum organ size), dice and iou (None without truth)
+#Everything the prototype window shows for one image, using the member's algorithm number 'which' (0 or 1). truth = ground-truth organ mask (boolean) if known, and show_truth = also draw its outline in green. Returns a dictionary: mask, overlay (RGB), area (pixels), present (area >= minimum organ size), dice and iou (None without truth)
 def segment_for_display(member, which, gray, truth = None, show_truth = False):
     mask, overlay = process_image(member, gray, which)
     if show_truth and truth is not None:

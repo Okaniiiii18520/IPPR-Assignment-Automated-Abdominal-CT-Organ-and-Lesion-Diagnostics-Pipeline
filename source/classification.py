@@ -5,11 +5,7 @@ import features as feat
 import members as mem
 import segmentation as seg
 #Phase 3: Image-level Feature Table & Classification
-#Every member classifies whole images: "is the organ (liver for members 1-2, tumor for members 3-4) present?"
-#Table: one row per image, columns F1..F15 (features of the organ mask found by the member's segmentation
-#algorithm) and the label Organ = 1 (present) / 0 (absent), taken from the ground-truth mask
-#The classifiers and cross-validation are in classifiers.py
-#The older ROI-based healthy-vs-tumor experiment is kept in classification_roi.py
+#Every member classifies whole images: is the organ (liver for members 1-2, tumor for members 3-4) present or not? The table has one row per image with columns F1..F15 (features of the mask found by the member's segmentation algorithm) and the label Organ = 1 (present) or 0 (absent) taken from the ground-truth mask. The classifiers and cross-validation are in classifiers.py, and the older ROI-based healthy-vs-tumor experiment is kept in classification_roi.py
 
 #===========================
 #Task 1: Image Feature Table
@@ -27,9 +23,7 @@ def member_organ(member):
 def organ_label(gt_mask, organ):
     return int(mem.binary_mask(gt_mask, organ).sum() >= MIN_ORGAN_PX[organ])
 #--- Section 2: Build the table of one member ---
-#Rows of a member's images (train, test or both) with the features of the mask predicted by the member's
-#algorithm number 'which' (0 or 1). Columns: Image, Split, Patient, F1..F15, Organ
-#Images without the organ (empty or organ-free masks) are used automatically once they are listed in assignments.csv
+#Builds the rows of a member's images (train, test or both) with the features of the mask predicted by algorithm number 'which' (0 or 1). Columns: Image, Split, Patient, F1..F15, Organ. Images without the organ are included automatically once they are listed in assignments.csv
 def build_image_table(member, which = 0, split = None):
     organ = member_organ(member)
     rows = []
@@ -65,8 +59,7 @@ SMALL_GRIDS = {
 def tune_classifier(name, X, y, groups, seed = 0):
     return clf.tune_classifier(name, X, y, groups, seed, SMALL_GRIDS)
 #--- Section 2: Experiment of one member ---
-#Complete experiment of one member: tables -> for each classifier tune + cross-validate on the training images,
-#then evaluate once on the test images. Needs images with AND without the organ in the training and test sets
+#Runs one member's full experiment: for each classifier, tune and cross-validate on the training images, then evaluate once on the test images. Needs images with and without the organ in both the training and test sets
 def run_member_classification(member, which = 0, names = ("svm", "knn", "rf"), seed = 42):
     train = build_image_table(member, which, "train")
     test = build_image_table(member, which, "test")
@@ -88,8 +81,7 @@ def run_member_classification(member, which = 0, names = ("svm", "knn", "rf"), s
 #===============================================
 #Task 3: Feature Analysis Table (for the report)
 #===============================================
-#Per-class mean +- std of every feature and a one-way ANOVA F-test between images without / with the organ
-#Returns a list of rows (name, mean_absent, std_absent, mean_present, std_present, F, p)
+#Compares each feature between images without and with the organ (mean, std and a one-way ANOVA F-test). Returns a list of rows (name, mean_absent, std_absent, mean_present, std_present, F, p)
 def feature_table(table):
     X, y, _ = table_arrays(table)
     rows = []

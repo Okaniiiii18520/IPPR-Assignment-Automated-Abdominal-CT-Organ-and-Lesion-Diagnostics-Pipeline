@@ -6,8 +6,7 @@ import numpy as np
 #=================================
 #All masks are boolean / 0-1 arrays of the same shape (True = organ or lesion pixel)
 #--- Section 1: Dice Similarity Coefficient (DSC) ---
-#DSC = 2|A ∩ B| / (|A| + |B|), where A = predicted mask and B = ground-truth mask
-#Returns empty_value when both masks are empty (nothing to find and nothing found)
+#DSC = 2|A ∩ B| / (|A| + |B|), where A = predicted mask and B = ground-truth mask. Returns empty_value when both masks are empty (nothing to find and nothing found)
 def dice_score(pred, gt, empty_value = 1.0):
     pred, gt = pred.astype(bool), gt.astype(bool)
     total = pred.sum() + gt.sum()
@@ -45,9 +44,7 @@ def confusion_counts(y_true, y_pred, positive = 1):
 def confusion_matrix_2x2(y_true, y_pred, positive = 1):
     tp, fp, tn, fn = confusion_counts(y_true, y_pred, positive)
     return np.array([[tn, fp], [fn, tp]])
-#Classification metrics derived from the confusion matrix
-#Accuracy = (TP + TN) / all, Sensitivity (Recall) = TP / (TP + FN), Specificity = TN / (TN + FP)
-#Precision = TP / (TP + FP), F1 = 2 * Precision * Recall / (Precision + Recall)
+#Classification metrics from the confusion matrix: Accuracy = (TP + TN) / all, Sensitivity (Recall) = TP / (TP + FN), Specificity = TN / (TN + FP), Precision = TP / (TP + FP) and F1 = 2 * Precision * Recall / (Precision + Recall)
 def classification_metrics(y_true, y_pred, positive = 1):
     tp, fp, tn, fn = confusion_counts(y_true, y_pred, positive)
     safe = lambda a, b: a / b if b > 0 else 0.0

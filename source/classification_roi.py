@@ -7,19 +7,13 @@ import features as feat
 import segmentation as seg
 from classifiers import tune_classifier, cross_validate_model, summarize_folds, evaluate_model
 #Phase 3: ROI-level Classification (extra analysis)
-#Classifying a soft-tissue ROI as Healthy Tissue (class 0) or Tumor (class 1)
-#The classifiers and cross-validation are in classifiers.py
+#Classifies a soft-tissue ROI as healthy tissue (class 0) or tumor (class 1). The classifiers and cross-validation are in classifiers.py
 
 #================================
 #Task 1: Building the ROI dataset
 #================================
 #--- Section 1: Tumor and Healthy-tissue ROIs ---
-#Three kinds of ROI are collected from every slice that shows enough liver:
-#  "tumor"        connected components of the ground-truth tumor mask                      -> class 1
-#  "control"      a copy of each tumor's exact shape and size, moved to tumor-free liver   -> class 0
-#  "fp_candidate" dark blobs that the Phase 2 lesion detector proposes but are not tumor   -> class 0
-#Controls make area and shape identical for both classes, so the classifier cannot win on size alone.
-#Candidates are the realistic confusers (vessels, fissures, noise) that a detector would have to reject.
+#Three kinds of ROI are collected from every slice that shows enough liver: "tumor" (a connected piece of the ground-truth tumor, class 1), "control" (a copy of a tumor's exact shape and size moved to tumor-free liver, class 0) and "fp_candidate" (a dark blob proposed by the Phase 2 lesion detector that is not tumor, class 0). Controls give both classes the same area and shape, so the classifier cannot win on size alone, and candidates are the realistic look-alikes (vessels, fissures, noise) that a detector must reject
 MIN_ROI_AREA = 30
 #Minimum number of liver pixels for a slice to be used
 MIN_LIVER_PX = 3000
@@ -27,8 +21,7 @@ MIN_LIVER_PX = 3000
 def split_components(mask, min_area = MIN_ROI_AREA):
     lab, n = ndi.label(mask)
     return [lab == i for i in range(1, n + 1) if (lab == i).sum() >= min_area]
-#Place a copy of the tumor shape at a random position that lies completely inside the allowed region
-#Returns None if the shape does not fit anywhere after the given number of attempts
+#Places a copy of the tumor shape at a random position fully inside the allowed region. Returns None if it does not fit anywhere after the given number of attempts
 def shape_matched_control(tumor_roi, allowed, rng, tries = 300):
     ys, xs = np.where(tumor_roi)
     shape = tumor_roi[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
@@ -46,8 +39,7 @@ def shape_matched_control(tumor_roi, allowed, rng, tries = 300):
             out[y0:y0 + h, x0:x0 + w] = shape
             return out
     return None
-#False-positive candidates: relaxed Phase 2 lesion detector run inside the true liver,
-#keeping blobs that barely overlap the ground-truth tumor (less than 10 % of their area)
+#Finds false-positive candidates by running a relaxed Phase 2 lesion detector inside the true liver and keeping blobs that overlap the ground-truth tumor by less than 10% of their area
 def false_positive_candidates(gray, liver, tumor):
     cand = seg.segment_lesion(gray, liver, k = 1.5, min_drop = 8, min_area = MIN_ROI_AREA, min_solidity = 0.0)
     near_tumor = seg.dilate(tumor, seg.disk_se(3))
@@ -67,8 +59,7 @@ def slice_rois(gray, mask, rng):
         rois.append((c, 0, "fp_candidate"))
     return rois
 #--- Section 2: Dataset for a set of patients ---
-#Feature matrix X (n_rois, 15), labels y (0 = healthy, 1 = tumor), patient id of every ROI (needed for grouped
-#cross-validation, so that no patient is split across training and validation) and a list of (patient, slice, kind)
+#Returns the feature matrix X (n_rois, 15), the labels y (0 = healthy, 1 = tumor), the patient id of every ROI (so grouped cross-validation never splits a patient across folds) and a list of (patient, slice, kind)
 def build_roi_dataset(data_dir, pids, seed = 0):
     rng = np.random.default_rng(seed)
     X, y, groups, meta = [], [], [], []
@@ -90,8 +81,7 @@ def build_roi_dataset(data_dir, pids, seed = 0):
 #Stratified 5-fold split that keeps all ROIs of a patient in the same fold (used by notebook 03; classifiers.make_folds does the same)
 def grouped_folds(n_splits = 5, seed = 0):
     return StratifiedGroupKFold(n_splits = n_splits, shuffle = True, random_state = seed)
-#Complete experiment: patient-level 70/30 split -> ROI datasets -> for each classifier: tune and cross-validate
-#on the 70 % training patients, then evaluate once on the 30 % test patients
+#Runs the complete experiment: patient-level 70/30 split, ROI datasets, then for each classifier tune and cross-validate on the 70% training patients and evaluate once on the 30% test patients
 def run_classification(data_dir, names = ("svm", "knn", "rf"), seed = 42):
     train_p, test_p = util.split_patients(util.list_patients(data_dir), 0.30, seed)
     Xtr, ytr, gtr, mtr = build_roi_dataset(data_dir, train_p, seed)
@@ -109,8 +99,7 @@ def run_classification(data_dir, names = ("svm", "knn", "rf"), seed = 42):
 #=============================================
 #Task 3: ROI Feature Analysis (for the report)
 #=============================================
-#Per-class mean +- std of every feature and a one-way ANOVA F-test between healthy and tumor ROIs
-#Returns a list of rows (name, mean_healthy, std_healthy, mean_tumor, std_tumor, F, p)
+#Compares each feature between healthy and tumor ROIs (mean, std and a one-way ANOVA F-test). Returns a list of rows (name, mean_healthy, std_healthy, mean_tumor, std_tumor, F, p)
 def feature_table(X, y, names = feat.FEATURE_NAMES):
     rows = []
     for j, n in enumerate(names):

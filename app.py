@@ -10,8 +10,7 @@ import members as mem
 import pipeline as pipe
 import segmentation as seg
 #Prototype: one group interface for all four members
-#Pick a member, pick one of that member's images (or open any image file), choose one of the member's two algorithms
-#and the window shows the original image, the result outlined on the original image, and the mask
+#Pick a member, one of that member's images (or open any image file) and one of the member's two algorithms. The window then shows the original image, the mask (in the middle) and the result outlined on the original image
 #Run with: python app.py
 
 #=========================
@@ -73,7 +72,7 @@ class PrototypeApp:
         self.listbox.config(yscrollcommand = scroll.set)
         self.listbox.bind("<<ListboxSelect>>", lambda e: self.on_select_image())
         self.views = {}
-        for title in ("Original", "Result outline", "Mask"):
+        for title in ("Original", "Mask", "Result outline"):
             box = tk.Frame(body)
             box.pack(side = "left", padx = 6)
             tk.Label(box, text = title).pack()
@@ -144,8 +143,8 @@ class PrototypeApp:
             messagebox.showerror("Segmentation failed", str(err))
             return
         self.show("Original", self.gray)
-        self.show("Result outline", out["overlay"])
         self.show("Mask", (out["mask"] * 255).astype(np.uint8))
+        self.show("Result outline", out["overlay"])
         text = (f"{member_text(member)} | {algorithm_text(member, which)} | found {out['area']} px "
                 f"({MEMBER_ORGAN[member]} {'present' if out['present'] else 'not found'})")
         if out["dice"] is not None:

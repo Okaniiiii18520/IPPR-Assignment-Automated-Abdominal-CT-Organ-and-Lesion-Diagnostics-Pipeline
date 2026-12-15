@@ -30,8 +30,8 @@ import numpy as np
 LIVER_DIR, NO_LIVER_DIR = "liver_slices", "no_liver_slices"
 #--- Section 1: Slices that show the liver ---
 MIN_LIVER_PX = 3000      #skip slices with almost no liver
-MIN_TUMOR_PX = 50        #a slice counts as "tumor slice" above this
-N_TUMOR = 6              #max tumor slices per patient
+MIN_TUMOR_PX = 200       #a slice counts as "tumor slice" above this (tumors under 200 px are too small to segment reliably)
+N_TUMOR = 12             #max tumor slices per patient
 N_NORMAL = 4             #max liver-only (tumor-free) slices per patient
 #--- Section 2: Slices without the liver ---
 MIN_BODY_PX = 30000      #body pixels (HU > BODY_HU) needed so the slice is a real abdomen / chest slice, not air
@@ -66,9 +66,7 @@ def find_pairs(source):
     print("usable pairs:", list(pairs))
     return pairs
 #--- Section 2: Save the chosen slices of one patient ---
-#get_fdata applies the NIfTI scaling, so the values are true HU
-#rot90(k = 3) matches the orientation used in the original repo's display code
-#(utilities.load_patient rotates it back to the standard view)
+#get_fdata applies the NIfTI scaling, so the values are true HU. rot90(k = 3) matches the orientation used in the original repo's display code (utilities.load_patient rotates it back to the standard view)
 def save_patient(folder, n, vol, seg, chosen):
     hu = np.stack([np.rot90(vol[:, :, i], 3) for i in chosen]).astype(np.int16)
     mk = np.stack([np.rot90(seg[:, :, i], 3) for i in chosen])
@@ -82,7 +80,7 @@ def extract(pairs, data_dir, kind):
     rows = []
     for n, (vol_path, seg_path) in pairs.items():
         vol = nib.load(str(vol_path)).get_fdata(dtype = np.float32)
-        seg = np.rint(nib.load(str(seg_path)).get_fdata()).astype(np.uint8)
+        seg = np.rint(np.asarray(nib.load(str(seg_path)).dataobj)).astype(np.uint8)   #read in the file's own small type to save memory
         if vol.shape != seg.shape:
             print(f"patient {n}: shape mismatch {vol.shape} vs {seg.shape}, skipped")
             continue

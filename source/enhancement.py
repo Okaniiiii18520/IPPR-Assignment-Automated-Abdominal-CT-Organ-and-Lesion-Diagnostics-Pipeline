@@ -18,12 +18,7 @@ def median_smooth(img, ksize = 5):
 def bilateral_smooth(img, d = 9, sigma_color = 40, sigma_space = 5):
     return cv2.bilateralFilter(img, d, sigma_color, sigma_space)
 #Perona-Malik anisotropic diffusion
-#dI/dt = div( c(|grad I|) grad I )
-#Option 1: c = exp(-(|grad I|/kappa)^2)
-#Option 2: c = 1/(1+(|grad I|/kappa)^2)
-#The "gamma" value is the explicit time step (0 < gamma <= 0.25 for stability)
-#The "kappa" value is the contrast parameter (larger = more smoothing)
-#Replace gamma with a smaller value to keep the explicit scheme stable
+#dI/dt = div( c(|grad I|) grad I ), with option 1: c = exp(-(|grad I|/kappa)^2) and option 2: c = 1/(1+(|grad I|/kappa)^2). The "gamma" value is the explicit time step (0 < gamma <= 0.25 keeps the scheme stable, so use a smaller value if the result blows up) and "kappa" is the contrast parameter (larger = more smoothing)
 def anisotropic_diffusion(img, n_iter = 15, kappa = 20.0, gamma = 0.15, option = 2):
     I = img.astype(np.float32)
     for _ in range(n_iter):
@@ -77,16 +72,13 @@ def gaussian_lowpass(img, d0 = 60):
     D = _dist_grid(img.shape)
     H = np.exp(-(D ** 2) / (2.0 * d0 ** 2))
     return np.clip(np.rint(_filter_image(img, H)), 0, 255).astype(np.uint8), H
-#Butterworth lowpass: H(u,v) = 1 / (1 + (D(u,v)/D0)^(2n))
-#d0 is the cutoff radius in frequency pixels, order n controls roll-off sharpness
+#Butterworth lowpass: H(u,v) = 1 / (1 + (D(u,v)/D0)^(2n)), where d0 is the cutoff radius in frequency pixels and the order n sets how sharp the roll-off is
 def butterworth_lowpass(img, d0 = 60, order = 2):
     D = _dist_grid(img.shape)
     H = 1.0 / (1.0 + (D / d0) ** (2 * order))
     return np.clip(np.rint(_filter_image(img, H)), 0, 255).astype(np.uint8), H
 #--- Section 3: High-pass filter options ---
-#A pure high-pass keeps only edges/fine detail while the image mean is removed, so the raw result is mostly black/gray/white noise.
-#Output mode 1 (emphasis = True): High-frequency emphasis, where the original image is added back to the high-pass detail (boosted by a factor)
-#Output mode 2 (emphasis = False): The pure high-pass detail, where the mean is shifted to 128 (so that the output is visible as a gray image)
+#A pure high-pass keeps only edges and fine detail and removes the image mean, so the raw result is mostly noise around black. Mode 1 (emphasis = True) is high-frequency emphasis, which adds the original image back to the high-pass detail (boosted by a factor). Mode 2 (emphasis = False) is the pure high-pass detail with the mean shifted to 128 so that it shows as a gray image
 def _highpass_output(img, H, boost, emphasis):
     detail = _filter_image(img, H)
     out = img.astype(np.float64) + boost * detail if emphasis else 128.0 + detail
@@ -100,16 +92,13 @@ def gaussian_highpass(img, d0 = 30, boost = 1.0, emphasis = True):
     D = _dist_grid(img.shape)
     H = 1.0 - np.exp(-(D ** 2) / (2.0 * d0 ** 2))
     return _highpass_output(img, H, boost, emphasis), H
-#Butterworth highpass: H = 1 / (1 + (D0/D)^(2n))
-#H = 0 at D = 0
+#Butterworth highpass: H = 1 / (1 + (D0/D)^(2n)), with H = 0 at D = 0
 def butterworth_highpass(img, d0 = 30, order = 2, boost = 1.0, emphasis = True):
     D = np.maximum(_dist_grid(img.shape), 1e-6)
     H = 1.0 / (1.0 + (d0 / D) ** (2 * order))
     return _highpass_output(img, H, boost, emphasis), H
 #--- Section 4: Homomorphic (high-emphasis) filter ---
-#Homomorphic filter: ln(I) = ln(illumination) + ln(reflectance); a high-emphasis
-#Gaussian filter H = (gh-gl)(1-exp(-c D^2/D0^2)) + gl attenuates slow illumination (gl<1) and boosts detail (gh>1); the result is exponentiated back.
-#The output is rescaled with the (p_low, p_high) percentiles (not min/max), because a few extreme pixels would otherwise squash all the soft-tissue contrast into a narrow gray band
+#Homomorphic filter: ln(I) = ln(illumination) + ln(reflectance). A high-emphasis Gaussian filter H = (gh-gl)(1-exp(-c D^2/D0^2)) + gl reduces slow illumination changes (gl < 1) and boosts detail (gh > 1), then the result is exponentiated back. The output is rescaled with the (p_low, p_high) percentiles instead of min/max, because a few extreme pixels would otherwise squash the soft-tissue contrast into a narrow gray band
 def homomorphic(img, d0 = 30, gamma_l = 0.6, gamma_h = 1.5, c = 1.0, p_low = 1.0, p_high = 99.5):
     f = np.log1p(img.astype(np.float64))
     D = _dist_grid(img.shape)
@@ -134,9 +123,7 @@ def add_gaussian_noise(img, sigma = 10.0, seed = 0):
     noisy = img.astype(np.float64) + rng.normal(0, sigma, img.shape)
     return np.clip(np.rint(noisy), 0, 255).astype(np.uint8)
 #Contrast-to-Noise Ratio (CNR)
-#Contrast-to-noise ratio between two regions:
-#CNR = |mu_A - mu_B| / sqrt(sigma_A^2 + sigma_B^2)
-#mask_a / mask_b are boolean arrays. Returns nan if either region is empty
+#Contrast between two regions relative to noise: CNR = |mu_A - mu_B| / sqrt(sigma_A^2 + sigma_B^2). mask_a and mask_b are boolean arrays, and the result is nan if either region is empty
 def cnr(img, mask_a, mask_b):
     a, b = img[mask_a].astype(np.float64), img[mask_b].astype(np.float64)
     if a.size < 10 or b.size < 10:
@@ -158,10 +145,7 @@ def body_mask(hu, thresh = -300):
         return b
     sizes = ndi.sum(b, lab, range(1, n + 1))
     return ndi.binary_fill_holes(lab == (1 + int(np.argmax(sizes))))
-#Quality of one enhanced image compared with the ORIGINAL image
-#PSNR(original, enhanced) and CNR(organ vs surrounding ring) of the enhanced image.
-#organ_mask is a boolean mask; the ring is built just outside it
-#Returns a dict with psnr_db, cnr, cnr_original (the CNR before enhancement, for reference)
+#Quality of one enhanced image compared with the ORIGINAL image: PSNR(original, enhanced) and the CNR of the organ against a ring just outside it (organ_mask is a boolean mask). Returns a dict with psnr_db, cnr and cnr_original (the CNR before enhancement, for reference)
 def evaluate_enhancement(original, enhanced, organ_mask, ring_width = 15, ring_gap = 3):
     ring = surrounding_ring(organ_mask, ring_width, ring_gap)
     return {"psnr_db": psnr(original, enhanced),
@@ -171,15 +155,13 @@ def evaluate_enhancement(original, enhanced, organ_mask, ring_width = 15, ring_g
 #======================================
 #Task 4: The six algorithms of a member
 #======================================
-#Every member applies six algorithms to the ORIGINAL image separately (never chained):
-#2 histogram methods (HE, CLAHE), 2 spatial filters (member specific), 2 frequency filters.
+#Every member applies six algorithms to the ORIGINAL image separately (never chained): 2 histogram methods (HE, CLAHE), 2 spatial filters (member specific) and 2 frequency filters
 #Spatial pair of each member
 MEMBER_SPATIAL = {1: ("bilateral", "median"),
                   2: ("bilateral", "gaussian"),
                   3: ("anisotropic", "median"),
                   4: ("anisotropic", "gaussian")}
-#Frequency pair of each member (low-pass, high-pass). Every member uses a different combination;
-#homomorphic is also available as a frequency-domain option
+#Frequency pair of each member (low-pass, high-pass), a different combination for every member. Homomorphic is also available as a frequency-domain option
 MEMBER_FREQUENCY = {1: ("butterworth_lowpass", "gaussian_highpass"),
                     2: ("gaussian_lowpass", "butterworth_highpass"),
                     3: ("ideal_lowpass", "gaussian_highpass"),
