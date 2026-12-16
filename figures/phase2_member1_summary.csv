@@ -1,0 +1,5 @@
+split,Algorithm,dice,iou,mean_dice,mean_iou,share_dice_ok
+train,multiotsu,0.94,0.888,0.924,0.873,0.975
+train,watershed,0.903,0.823,0.885,0.817,0.95
+test,multiotsu,0.941,0.889,0.852,0.811,0.9
+test,watershed,0.9,0.819,0.737,0.687,0.8

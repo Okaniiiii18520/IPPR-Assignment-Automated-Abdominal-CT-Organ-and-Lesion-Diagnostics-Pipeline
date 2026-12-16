@@ -1,0 +1,7 @@
+Algorithm,psnr_db,cnr,cnr_original
+he,22.301,0.634,0.613
+clahe,23.109,0.647,0.613
+anisotropic,26.594,1.229,0.613
+median,24.11,1.126,0.613
+ideal_lowpass,22.979,1.116,0.613
+gaussian_highpass,23.949,0.402,0.613

@@ -1,0 +1,7 @@
+Algorithm,psnr_db,cnr,cnr_original
+he,22.53,1.254,1.19
+clahe,23.213,0.974,1.19
+bilateral,29.445,1.34,1.19
+median,24.735,1.345,1.19
+butterworth_lowpass,24.293,1.361,1.19
+gaussian_highpass,24.761,0.933,1.19
