@@ -12,6 +12,9 @@ import pipeline as pipe
 import segmentation as seg
 #Prototype: one group interface for all four members, plus member 1's standalone pipeline when member1_liver/ exists
 #Pick a member, one of that member's images (or open any image file) and one of the member's two algorithms
+#A member image is segmented as soon as it is selected
+#An opened image file is only shown until the Segment button is pressed
+#For an opened file the ground truth is read from the file masks/<same name> in the folder of the image when it exists
 #The window then shows the original image, the mask (in the middle) and the result outlined on the original image
 #Run with: python app.py
 
@@ -49,6 +52,8 @@ class PrototypeApp:
         self.root = root
         root.title("IPPR prototype - abdominal CT organ / lesion segmentation")
         self.gray, self.truth, self.rows = None, None, []
+        #Label mask (0 background, 1 liver, 2 tumor) of an opened file, and whether it still waits for the Segment button
+        self.labels, self.pending = None, False
         self.show_truth = tk.BooleanVar(value = False)
         self.build_controls()
         self.build_views()
@@ -67,8 +72,8 @@ class PrototypeApp:
         tk.Label(bar, text = "Algorithm").pack(side = "left", padx = (12, 0))
         self.algorithm_box = ttk.Combobox(bar, state = "readonly", width = 38)
         self.algorithm_box.pack(side = "left", padx = 6)
-        self.algorithm_box.bind("<<ComboboxSelected>>", lambda e: self.run())
-        tk.Checkbutton(bar, text = "Show ground truth (green)", variable = self.show_truth, command = self.run).pack(side = "left", padx = 12)
+        self.algorithm_box.bind("<<ComboboxSelected>>", lambda e: self.refresh())
+        tk.Checkbutton(bar, text = "Show ground truth (green)", variable = self.show_truth, command = self.refresh).pack(side = "left", padx = 12)
         tk.Button(bar, text = "Open image file...", command = self.open_file).pack(side = "left", padx = 4)
         tk.Button(bar, text = "Segment", command = self.run).pack(side = "left", padx = 4)
     #Middle: list of the member's images and the three views
@@ -136,8 +141,11 @@ class PrototypeApp:
         else:
             self.gray = mem.load_image(r["image"])
             self.truth = mem.binary_mask(mem.load_image(r["mask"]), MEMBER_ORGAN[self.member()])
+        self.labels = None
         self.run()
-    #Any image file (for example a test image from the lecturer): no ground truth is available
+    #Any image file (for example a test image from the lecturer)
+    #The image is only shown, and the algorithm runs when the Segment button is pressed
+    #The ground truth is the file masks/<same name> next to the image when it exists, otherwise there is none
     def open_file(self):
         path = filedialog.askopenfilename(filetypes = [("Images", "*.png *.jpg *.jpeg *.bmp *.tif *.tiff")])
         if not path:
@@ -145,22 +153,45 @@ class PrototypeApp:
         img = Image.open(path).convert("L")
         if img.size != (IMAGE_SIZE, IMAGE_SIZE):
             img = img.resize((IMAGE_SIZE, IMAGE_SIZE), Image.BICUBIC)
-        self.gray, self.truth = np.array(img), None
+        self.gray, self.truth, self.labels = np.array(img), None, None
+        mask_path = Path(path).parent / "masks" / Path(path).name
+        if mask_path.exists():
+            labels = Image.open(mask_path)
+            if labels.size != (IMAGE_SIZE, IMAGE_SIZE):
+                labels = labels.resize((IMAGE_SIZE, IMAGE_SIZE), Image.NEAREST)
+            self.labels = np.array(labels)
         self.listbox.selection_clear(0, "end")
-        self.run()
+        self.pending = True
+        self.show("Original", self.gray)
+        blank = np.zeros((IMAGE_SIZE, IMAGE_SIZE), dtype = np.uint8)
+        self.show("Mask", blank)
+        self.show("Result outline", blank)
+        truth_text = "ground truth found" if self.labels is not None else "no ground truth"
+        self.status.config(text = f"{Path(path).name} loaded ({truth_text}) | press Segment")
+    #Ground truth of the current image for the chosen member (liver for members 1 and 2, tumor for members 3 and 4)
+    def current_truth(self):
+        if self.labels is not None:
+            return mem.binary_mask(self.labels, MEMBER_ORGAN[self.member()])
+        return self.truth
+    #Redraw after a change of algorithm or of the ground-truth switch, but not before Segment was pressed on an opened file
+    def refresh(self):
+        if not self.pending:
+            self.run()
 #--- Section 2: Segmentation and display ---
     #Run the chosen algorithm of the chosen member on the current image and update the three views
     def run(self):
         if self.gray is None:
             return
         member, which = self.member(), self.which()
+        self.pending = False
+        truth = self.current_truth()
         self.status.config(text = "Segmenting...")
         self.root.update_idletasks()
         try:
             if member == OWN:
-                out = m1a.segment_for_display(which, self.gray, self.truth, self.show_truth.get())
+                out = m1a.segment_for_display(which, self.gray, truth, self.show_truth.get())
             else:
-                out = pipe.segment_for_display(member, which, self.gray, self.truth, self.show_truth.get())
+                out = pipe.segment_for_display(member, which, self.gray, truth, self.show_truth.get())
         except Exception as err:
             messagebox.showerror("Segmentation failed", str(err))
             return
