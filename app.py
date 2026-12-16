@@ -10,15 +10,18 @@ import members as mem
 import pipeline as pipe
 import segmentation as seg
 #Prototype: one group interface for all four members
-#Pick a member, one of that member's images (or open any image file) and one of the member's two algorithms. The window then shows the original image, the mask (in the middle) and the result outlined on the original image
+#Pick a member, one of that member's images (or open any image file) and one of the member's two algorithms
+#The window then shows the original image, the mask (in the middle) and the result outlined on the original image
 #Run with: python app.py
 
 #=========================
 #Task 1: Window and layout
 #=========================
 #--- Section 1: Settings ---
-IMAGE_SIZE = 512             #the algorithms are tuned for 512 x 512 CT slices
-DISPLAY_SIZE = 340           #size of each of the three views on the screen
+#The algorithms are tuned for 512 x 512 CT slices
+IMAGE_SIZE = 512
+#size of each of the three views on the screen
+DISPLAY_SIZE = 340
 MEMBER_ORGAN = {k: cls.member_organ(k) for k in seg.MEMBER_ALGORITHMS}
 #Text of the member box, e.g. "Member 1 - liver"
 def member_text(member):

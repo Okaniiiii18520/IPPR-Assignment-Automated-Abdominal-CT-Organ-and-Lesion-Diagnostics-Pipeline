@@ -6,7 +6,8 @@ import numpy as np
 #=================================
 #All masks are boolean / 0-1 arrays of the same shape (True = organ or lesion pixel)
 #--- Section 1: Dice Similarity Coefficient (DSC) ---
-#DSC = 2|A ∩ B| / (|A| + |B|), where A = predicted mask and B = ground-truth mask. Returns empty_value when both masks are empty (nothing to find and nothing found)
+#DSC = 2|A ∩ B| / (|A| + |B|), where A = predicted mask and B = ground-truth mask
+#Returns empty_value when both masks are empty (nothing to find and nothing found)
 def dice_score(pred, gt, empty_value = 1.0):
     pred, gt = pred.astype(bool), gt.astype(bool)
     total = pred.sum() + gt.sum()
@@ -26,7 +27,8 @@ def iou_score(pred, gt, empty_value = 1.0):
 def overlap_counts(pred, gt):
     pred, gt = pred.astype(bool), gt.astype(bool)
     return int(np.logical_and(pred, gt).sum()), int(np.logical_and(pred, ~gt).sum()), int(np.logical_and(~pred, gt).sum())
-#Pooled Dice = 2 TP / (2 TP + FP + FN) with the counts summed over all images, so every pixel counts equally and large lesions weigh more than small ones. Pooled IoU = TP / (TP + FP + FN)
+#Pooled Dice = 2 TP / (2 TP + FP + FN) with the counts summed over all images, so every pixel counts equally and large lesions weigh more than small ones
+#Pooled IoU = TP / (TP + FP + FN)
 def pooled_dice(tp, fp, fn):
     tp, fp, fn = float(np.sum(tp)), float(np.sum(fp)), float(np.sum(fn))
     return 2.0 * tp / (2.0 * tp + fp + fn) if 2.0 * tp + fp + fn > 0 else 1.0

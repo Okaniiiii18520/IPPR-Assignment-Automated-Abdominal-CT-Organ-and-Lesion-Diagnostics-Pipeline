@@ -6,9 +6,12 @@ from PIL import Image
 #===========================================================================
 #Per-member image loader (used by every member's pipeline and the prototype)
 #===========================================================================
-#Reads data/assignments.csv written by build_member_sets.py. Images are 8-bit grayscale PNGs (liver window) and masks use 0 = background, 1 = liver, 2 = tumor
+#Reads data/assignments.csv written by build_member_sets.py
+#Images are 8-bit grayscale PNGs (liver window) and masks use 0 = background, 1 = liver, 2 = tumor
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-#Table of one member's images (columns: split, has_organ, patient, slice, image, mask, ...). only_organ = True keeps just the images that show the organ (used by the segmentation and enhancement tables), while the classifier uses all images. Old assignments files without has_organ count as "organ present"
+#Table of one member's images (columns: split, has_organ, patient, slice, image, mask, ...)
+#only_organ = True keeps just the images that show the organ (used by the segmentation and enhancement tables), while the classifier uses all images
+#Old assignments files without has_organ count as "organ present"
 def member_table(member, split = None, only_organ = False):
     t = pd.read_csv(DATA_DIR / "assignments.csv")
     t = t[t.member == member]

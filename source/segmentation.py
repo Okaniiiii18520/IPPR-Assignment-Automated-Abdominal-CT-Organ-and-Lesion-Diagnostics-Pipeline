@@ -8,7 +8,8 @@ from skimage.measure import regionprops, label
 import enhancement as enh
 import utilities as util
 #Phase 2: Morphological Processing & Organ Segmentation
-#Input images are 2-D uint8 (0-255) windowed slices (see utilities.hu_to_gray) and all masks are boolean arrays (True = pixel belongs to the organ / lesion). Everything above Task 3 is shared by all members, while Task 3 holds the per-member algorithms and the common segment(gray, member) interface
+#Input images are 2-D uint8 (0-255) windowed slices (see utilities.hu_to_gray) and all masks are boolean arrays (True = pixel belongs to the organ / lesion)
+#Everything above Task 3 is shared by all members, while Task 3 holds the per-member algorithms and the common segment(gray, member) interface
 
 #================================
 #Task 1: Morphological Operations
@@ -23,7 +24,8 @@ def ellipse_se(rx, ry):
 #Cross-shaped SE (4-connected): removes less than a disk, preserves thin diagonal parts
 def cross_se(radius):
     return cv2.getStructuringElement(cv2.MORPH_CROSS, (2 * radius + 1, 2 * radius + 1))
-#Line structuring element of the given length and angle in degrees (0 = horizontal, 90 = vertical). Opening with it removes structures thinner than the line in that direction
+#Line structuring element of the given length and angle in degrees (0 = horizontal, 90 = vertical)
+#Opening with it removes structures thinner than the line in that direction
 def line_se(length, angle = 0):
     size = length if length % 2 == 1 else length + 1
     se = np.zeros((size, size), np.uint8)
@@ -62,7 +64,8 @@ def remove_small_components(mask, min_area):
 #--- Section 1: Shared helpers (spatial prior, preprocessing) ---
 #Expected liver centroid as a fraction of the body bounding box (x from the image left, y from the top), measured as the mean ground-truth liver centroid of the training patients (std about 0.07 in x and y)
 LIVER_PRIOR = (0.27, 0.43)
-#Plausible median gray level (liver window L50/W350) of liver tissue. It rejects fat/air (too dark) and contrast-filled bowel or bone (too bright), and non-contrast liver (about 55 HU) maps to about 131
+#Plausible median gray level (liver window L50/W350) of liver tissue
+#It rejects fat/air (too dark) and contrast-filled bowel or bone (too bright), and non-contrast liver (about 55 HU) maps to about 131
 LIVER_GRAY_RANGE = (105, 200)
 #Tolerance (std) of the spatial prior; wider than the measured spread to cope with unusual anatomy
 PRIOR_STD = (0.12, 0.12)
@@ -79,7 +82,8 @@ def prior_weight(cy, cx, bbox):
 def prior_seed(bbox):
     y0, y1, x0, x1 = bbox
     return int(y0 + LIVER_PRIOR[1] * (y1 - y0)), int(x0 + LIVER_PRIOR[0] * (x1 - x0))
-#Picks the connected component that is both large and close to the expected liver position (score = area * spatial prior weight). Returns the chosen component (empty mask if none) and its score
+#Picks the connected component that is both large and close to the expected liver position (score = area * spatial prior weight)
+#Returns the chosen component (empty mask if none) and its score
 def select_liver_component(mask, bbox):
     lab, n = ndi.label(mask)
     best, best_score = np.zeros(mask.shape, bool), 0.0
@@ -94,10 +98,13 @@ def select_liver_component(mask, bbox):
 def smooth_for_segmentation(gray):
     return enh.bilateral_smooth(gray)
 #--- Section 2: Strategy A - Multi-Otsu Thresholding ---
-#Multi-Otsu thresholds computed from the histogram of body pixels only, because the air outside the body would otherwise dominate. Otsu picks the thresholds that maximize the between-class variance
+#Multi-Otsu thresholds computed from the histogram of body pixels only, because the air outside the body would otherwise dominate
+#Otsu picks the thresholds that maximize the between-class variance
 def multiotsu_thresholds(gray, body, classes = 4):
     return threshold_multiotsu(gray[body], classes = classes, nbins = 256)
-#Strategy A: Multi-Otsu classes, then morphological cleaning, then a spatially selected component. Every class except the darkest (fat/air) is tried as the "liver class" and the one whose cleaned component has the best score (area x spatial prior) wins. Returns the organ mask and the thresholds used
+#Strategy A: Multi-Otsu classes, then morphological cleaning, then a spatially selected component
+#Every class except the darkest (fat/air) is tried as the "liver class" and the one whose cleaned component has the best score (area x spatial prior) wins
+#Returns the organ mask and the thresholds used
 def strategy_a_organ(gray, body, classes = 4, open_r = 5, close_r = 9):
     bbox = body_bbox(body)
     th = multiotsu_thresholds(gray, body, classes)
@@ -108,7 +115,7 @@ def strategy_a_organ(gray, body, classes = 4, open_r = 5, close_r = 9):
         #opening disconnects the liver from touching organs (stomach, muscle, vessels)
         cand = opening(cand, disk_se(open_r))
         comp, score = select_liver_component(cand, bbox)
-        #skip classes whose component does not have a liver-like median intensity
+        #Skip classes whose component does not have a liver-like median intensity
         if comp.any() and not (LIVER_GRAY_RANGE[0] <= np.median(gray[comp]) <= LIVER_GRAY_RANGE[1]):
             continue
         if score > best_score:
@@ -120,15 +127,16 @@ def strategy_a_organ(gray, body, classes = 4, open_r = 5, close_r = 9):
         best, _ = select_liver_component(best, bbox)
     return best, th
 #--- Section 3: Strategy B - Marker-Controlled Watershed ---
-#Strategy B: watershed on the gradient magnitude, with markers placed from the spatial prior. The sure-foreground marker is the pixels connected to the prior seed whose intensity is close to the liver intensity, and the sure-background marker is everything outside the body, much darker/brighter than the liver, or far from the seed region
+#Strategy B: watershed on the gradient magnitude, with markers placed from the spatial prior
+#The sure-foreground marker is the pixels connected to the prior seed whose intensity is close to the liver intensity, and the sure-background marker is everything outside the body, much darker/brighter than the liver, or far from the seed region
 def strategy_b_organ(gray, body, tol = 28, fg_erode = 8, bg_dilate = 15):
     bbox = body_bbox(body)
     sy, sx = prior_seed(bbox)
-    #robust liver intensity estimate: median of the body pixels in a window around the prior seed
+    #Robust liver intensity estimate: median of the body pixels in a window around the prior seed
     win = np.zeros(gray.shape, bool)
     win[max(sy - 15, 0):sy + 16, max(sx - 15, 0):sx + 16] = True
     sample = gray[win & body]
-    #only liver-like intensities vote, so fat/air/bone inside the window do not bias the estimate
+    #Only liver-like intensities vote, so fat/air/bone inside the window do not bias the estimate
     sample = sample[(sample >= LIVER_GRAY_RANGE[0]) & (sample <= LIVER_GRAY_RANGE[1])]
     if sample.size < 50:
         return np.zeros(gray.shape, bool), 0.0
@@ -154,7 +162,9 @@ def strategy_b_organ(gray, body, tol = 28, fg_erode = 8, bg_dilate = 15):
     ws, _ = select_liver_component(ws, bbox)
     return ws, ref
 #--- Section 4: Lesion segmentation inside the organ ---
-#Hypo-dense lesion detection: finds pixels clearly darker than the typical liver intensity inside the eroded organ. k = number of robust standard deviations below the liver median, min_drop = minimum drop in gray levels, and floor = darkest allowed lesion gray level (fat in fissures and the gallbladder are darker than any tumor). Candidates must also be compact (solidity) so thin dark vessels are not reported as lesions
+#Hypo-dense lesion detection: finds pixels clearly darker than the typical liver intensity inside the eroded organ
+#k = number of robust standard deviations below the liver median, min_drop = minimum drop in gray levels, and floor = darkest allowed lesion gray level (fat in fissures and the gallbladder are darker than any tumor)
+#Candidates must also be compact (solidity) so thin dark vessels are not reported as lesions
 def segment_lesion(gray, organ, k = 2.0, min_drop = 10, min_area = 60, edge_r = 8, floor = 95, min_solidity = 0.8):
     if organ.sum() < 500:
         return np.zeros(gray.shape, bool)
@@ -179,7 +189,8 @@ def segment_lesion(gray, organ, k = 2.0, min_drop = 10, min_area = 60, edge_r = 
             out[lab == r.label] = True
     return out
 #--- Section 5: Full slice pipeline ---
-#Runs the whole Phase 1 -> Phase 2 chain on one raw HU slice. strategy is "A" (Multi-Otsu) or "B" (marker-controlled watershed), and the result is a dict of masks and images
+#Runs the whole Phase 1 -> Phase 2 chain on one raw HU slice
+#strategy is "A" (Multi-Otsu) or "B" (marker-controlled watershed), and the result is a dict of masks and images
 def segment_slice(hu, strategy = "A"):
     gray = smooth_for_segmentation(util.hu_to_gray(hu))
     body = enh.body_mask(hu)
@@ -198,9 +209,10 @@ def segment_slice(hu, strategy = "A"):
 #Member 2 (liver): adaptive (local) thresholding [thresholding] + seeded region growing [region-based]
 #Member 3 (tumor): local-background thresholding [thresholding] + Chan-Vese level set [active contour]
 #Member 4 (tumor): Canny edges + contour filling [edge-based] + SLIC superpixel merging [region-based]
-#Tumor algorithms work inside a liver mask from locate_liver() (plus reclaim_dark_tissue() for member 3) unless a liver mask is passed in, and passing the ground-truth liver measures the tumor step on its own
+#Tumor algorithms work inside a liver mask from locate_liver() (plus reclaim_dark_tissue() for member 3, and exo_tissue() for Chan-Vese) unless a liver mask is passed in, and passing the ground-truth liver measures the tumor step on its own
 #--- Section 1: Image-only helpers (members' images are 8-bit PNGs, not HU) ---
-#Body mask from the windowed gray image (in the liver window, air below -125 HU is clipped to gray 0). Takes the largest connected component and fills lung / bowel gas
+#Body mask from the windowed gray image (in the liver window, air below -125 HU is clipped to gray 0)
+#Takes the largest connected component and fills lung / bowel gas
 def body_mask_gray(gray, thresh = 1):
     b = opening(gray >= thresh, disk_se(3))
     lab, n = ndi.label(b)
@@ -213,7 +225,9 @@ def locate_liver(gray, body = None):
     body = body_mask_gray(gray) if body is None else body
     organ, _ = strategy_a_organ(smooth_for_segmentation(gray), body)
     return organ
-#Reclaim step: large tumors are darker than the liver, so the Multi-Otsu liver class leaves them out of the search region and the tumor algorithms never see them. This adds back dark-but-not-black tissue that lies inside the convex hull of the liver mask and is wrapped by the liver. A candidate piece is kept if it is at least min_area pixels and the liver covers at least min_wrap of its border
+#Reclaim step: large tumors are darker than the liver, so the Multi-Otsu liver class leaves them out of the search region and the tumor algorithms never see them
+#This adds back dark-but-not-black tissue that lies inside the convex hull of the liver mask and is wrapped by the liver
+#A candidate piece is kept if it is at least min_area pixels and the liver covers at least min_wrap of its border
 def reclaim_dark_tissue(gray, organ, min_gray = 86, max_gray = 235, min_wrap = 0.45, min_area = 150):
     if organ.sum() < 500:
         return organ
@@ -232,8 +246,40 @@ def reclaim_dark_tissue(gray, organ, min_gray = 86, max_gray = 235, min_wrap = 0
         if border.sum() > 0 and (border & organ).sum() / border.sum() >= min_wrap:
             out |= piece
     return fill_holes(closing(out, disk_se(5)))
+#Exo step: tumors that stick out of the liver outline lie outside the convex hull that the reclaim step looks at
+#This looks for such tissue in a ring around the search area (radius collar_r): a smooth, compact piece that is darker than the liver median by at least drop gray levels, not too dark, free of bright bone edges, and in clear contact with the liver
+#The idea comes from a classmate's "exo mask", and this version was written for this project
+#Returns the tissue that is added to the search area
+def exo_tissue(gray, liver, plain, collar_r = 71, lo = 94, drop = 16, max_grad = 25, min_area = 1200, max_frac = 0.45, min_solidity = 0.62, min_contact = 0.20, min_contact_px = 110, max_std = 24, min_mean = 108):
+    area = int(liver.sum())
+    if area < 4000:
+        return np.zeros(gray.shape, bool)
+    smooth = cv2.GaussianBlur(gray, (5, 5), 1.2)
+    grad = cv2.morphologyEx(smooth, cv2.MORPH_GRADIENT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+    core = erode(plain, disk_se(8))
+    med = float(np.median(smooth[core])) if core.any() else 160.0
+    body_in = erode(body_mask_gray(gray), disk_se(11))
+    collar = cv2.dilate(liver.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * collar_r + 1, 2 * collar_r + 1))) > 0
+    cand = collar & ~liver & body_in & ~dilate(gray >= 230, disk_se(6)) & (smooth >= lo) & (smooth <= min(152, med - drop)) & (grad <= max_grad)
+    cand = fill_holes(opening(cand, disk_se(5)))
+    out = np.zeros(gray.shape, bool)
+    lab = label(cand)
+    for r in regionprops(lab):
+        if r.area < min_area or r.area > max_frac * area or r.solidity < min_solidity:
+            continue
+        piece = lab == r.label
+        mean, std = float(smooth[piece].mean()), float(smooth[piece].std())
+        if mean < min_mean or med - mean < drop or std > max_std:
+            continue
+        ring = dilate(piece, disk_se(5)) & ~piece
+        contact = int((ring & liver).sum())
+        if ring.sum() == 0 or contact / ring.sum() < min_contact or contact < min_contact_px:
+            continue
+        out |= piece
+    return out
 #--- Section 2: Extra liver algorithms (member 2) ---
-#Adaptive (local) thresholding: a pixel is liver if it is brighter than the Gaussian-weighted mean of its block_size x block_size neighborhood minus offset, and has a liver-like gray level. block_size is the "filter size" of the algorithm (an odd number of pixels)
+#Adaptive (local) thresholding: a pixel is liver if it is brighter than the Gaussian-weighted mean of its block_size x block_size neighborhood minus offset, and has a liver-like gray level
+#block_size is the "filter size" of the algorithm (an odd number of pixels)
 def adaptive_organ(gray, body, block_size = 51, offset = 10, open_r = 5, close_r = 9):
     bbox = body_bbox(body)
     smooth = cv2.GaussianBlur(gray, (0, 0), 1.5)
@@ -270,15 +316,20 @@ def seeded_region_growing_organ(gray, body, tol = 22, open_r = 7, close_r = 9):
         comp, _ = select_liver_component(comp, bbox)
     return comp
 #--- Section 3: Tumor algorithms (members 3 and 4) ---
-#Prepares the smoothed image and the eroded liver (boundary pixels mix with fat and neighbors). Returns (smooth, inner, liver median, robust sigma), and inner is None when the liver is too small
-def _lesion_context(gray, organ, edge_r = 8):
+#Prepares the smoothed image and the eroded liver (boundary pixels mix with fat and neighbors)
+#Returns (smooth, inner, liver median, robust sigma), and inner is None when the liver is too small
+def _lesion_context(gray, organ, edge_r = 8, ref_organ = None):
     if organ.sum() < 500:
         return None
     smooth = cv2.GaussianBlur(gray, (0, 0), 1.5)
     inner = erode(organ, disk_se(edge_r))
     if inner.sum() < 200:
         return None
-    vals = smooth[inner].astype(np.float64)
+    #ref_organ: take the median and spread from this mask (the plain liver) and not from the search area, because the reclaimed dark tissue would shift them
+    ref_inner = erode(ref_organ, disk_se(edge_r)) if ref_organ is not None else inner
+    if ref_inner.sum() < 200:
+        ref_inner = inner
+    vals = smooth[ref_inner].astype(np.float64)
     med = np.median(vals)
     return smooth, inner, med, 1.4826 * np.median(np.abs(vals - med))
 #Shared clean-up of tumor candidates: smooth the outline, drop specks and non-compact blobs
@@ -291,7 +342,8 @@ def _clean_lesion(cand, min_area = 60, min_solidity = 0.8):
         if r.solidity >= min_solidity:
             out[lab == r.label] = True
     return out
-#Extra, member 3's earlier algorithm 1 (replaced by local_background): k-means clustering of the liver gray levels (k clusters). The darkest cluster is the tumor if it is clearly darker than the liver median (min_drop gray levels) and brighter than fat (floor)
+#Extra, member 3's earlier algorithm 1 (replaced by local_background): k-means clustering of the liver gray levels (k clusters)
+#The darkest cluster is the tumor if it is clearly darker than the liver median (min_drop gray levels) and brighter than fat (floor)
 def kmeans_lesion(gray, organ, k = 4, min_drop = 6, floor = 95, min_area = 60, min_solidity = 0.8):
     ctx = _lesion_context(gray, organ)
     if ctx is None:
@@ -305,9 +357,10 @@ def kmeans_lesion(gray, organ, k = 4, min_drop = 6, floor = 95, min_area = 60, m
     cand = np.zeros(gray.shape, bool)
     cand[inner] = km.labels_ == dark
     return _clean_lesion(cand & (smooth > floor), min_area, min_solidity)
-#Member 3, algorithm 2: morphological Chan-Vese level set (active contour without edges) inside the liver. The contour starts from the dark pixels and evolves to separate two regions of different mean intensity, and the image outside the liver is set to the liver median so it does not attract the contour
-def chan_vese_lesion(gray, organ, min_drop = 10, n_iter = 40, smoothing = 2, floor = 95, min_area = 60, min_solidity = 0.8):
-    ctx = _lesion_context(gray, organ)
+#Member 3, algorithm 2: morphological Chan-Vese level set (active contour without edges) inside the liver
+#The contour starts from the dark pixels and evolves to separate two regions of different mean intensity, and the image outside the liver is set to the liver median so it does not attract the contour
+def chan_vese_lesion(gray, organ, min_drop = 10, n_iter = 40, smoothing = 2, floor = 95, min_area = 60, min_solidity = 0.8, ref_organ = None):
+    ctx = _lesion_context(gray, organ, ref_organ = ref_organ)
     if ctx is None:
         return np.zeros(gray.shape, bool)
     smooth, inner, med, sigma = ctx
@@ -319,12 +372,13 @@ def chan_vese_lesion(gray, organ, min_drop = 10, n_iter = 40, smoothing = 2, flo
     ys, xs = np.where(dilate(inner, disk_se(5)))
     sl = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
     cv = morphological_chan_vese(img[sl], num_iter = n_iter, init_level_set = init[sl].astype(np.uint8), smoothing = smoothing).astype(bool)
-    #the level set has no notion of "dark": keep the side whose mean is darker
+    #The level set has no notion of "dark": keep the side whose mean is darker
     inside = np.zeros(gray.shape, bool)
     inside[sl] = cv
     dark_side = inside if smooth[inside & inner].mean() < smooth[~inside & inner].mean() else ~inside
     return _clean_lesion(dark_side & inner & (smooth > floor) & (smooth < med - 0.5 * min_drop), min_area, min_solidity)
-#Member 4, algorithm 1: edge-based. Canny edges inside the eroded liver are closed and the enclosed areas filled, and areas clearly darker than the liver median are tumors
+#Member 4, algorithm 1: edge-based
+#Canny edges inside the eroded liver are closed and the enclosed areas filled, and areas clearly darker than the liver median are tumors
 def canny_lesion(gray, organ, low = 40, high = 60, min_drop = 10, floor = 95, min_area = 60, min_solidity = 0.8):
     ctx = _lesion_context(gray, organ)
     if ctx is None:
@@ -342,7 +396,8 @@ def canny_lesion(gray, organ, low = 40, high = 60, min_drop = 10, floor = 95, mi
         if comp.sum() >= min_area and smooth[comp].mean() < med - min_drop:
             cand |= comp
     return _clean_lesion(dilate(cand, disk_se(2)) & inner & (smooth > floor), min_area, min_solidity)
-#Member 4, algorithm 2: region-based. SLIC superpixels (small regions of similar gray level) are computed inside the eroded liver, and superpixels whose mean is clearly below the liver median are merged into the tumor
+#Member 4, algorithm 2: region-based
+#SLIC superpixels (small regions of similar gray level) are computed inside the eroded liver, and superpixels whose mean is clearly below the liver median are merged into the tumor
 def superpixel_lesion(gray, organ, seg_px = 60, compactness = 0.05, min_drop = 10, floor = 95, min_area = 60, min_solidity = 0.8):
     ctx = _lesion_context(gray, organ)
     if ctx is None:
@@ -356,7 +411,9 @@ def superpixel_lesion(gray, organ, seg_px = 60, compactness = 0.05, min_drop = 1
         if region.sum() > 0 and floor < smooth[region].mean() < med - min_drop:
             cand |= region
     return _clean_lesion(cand & inner, min_area, min_solidity)
-#Member 3, algorithm 1: local-background thresholding. A smooth map of the healthy liver brightness is built from the healthy pixels only, so the liver's own brightness drift (not only a single median) is removed, and a pixel is a tumor core when it is clearly darker than this local background. Cores grow into the softer dark edge (hysteresis), and a blob is accepted only if it is darker than a ring of liver tissue around it and that ring lies mostly inside the liver
+#Member 3, algorithm 1: local-background thresholding
+#A smooth map of the healthy liver brightness is built from the healthy pixels only, so the liver's own brightness drift (not only a single median) is removed, and a pixel is a tumor core when it is clearly darker than this local background
+#Cores grow into the softer dark edge (hysteresis), and a blob is accepted only if it is darker than a ring of liver tissue around it and that ring lies mostly inside the liver
 def local_background_lesion(gray, organ, bg_sigma = 30, core_k = 1.6, min_core = 12, grow_ratio = 0.6, ring_in = 4, ring_out = 12, min_contrast = 7.5, min_wrap = 0.45, floor = 95, min_area = 60, min_solidity = 0.6):
     ctx = _lesion_context(gray, organ)
     if ctx is None:
@@ -389,7 +446,7 @@ def local_background_lesion(gray, organ, bg_sigma = 30, core_k = 1.6, min_core =
     keep_ids = np.unique(lab_s[core])
     keep_ids = keep_ids[keep_ids > 0]
     grown = np.isin(lab_s, keep_ids) & dilate(core, disk_se(6))
-    #accept a blob only if it is darker than the ring of liver tissue around it, and that ring is mostly liver (a dark spot next to the liver edge or a vessel is rejected)
+    #Accept a blob only if it is darker than the ring of liver tissue around it, and that ring is mostly liver (a dark spot next to the liver edge or a vessel is rejected)
     lab, n = ndi.label(grown | core)
     cand = np.zeros(gray.shape, bool)
     scores = []
@@ -419,7 +476,8 @@ def local_background_lesion(gray, organ, bg_sigma = 30, core_k = 1.6, min_core =
             cand |= lab == i
     return _clean_lesion(cand, min_area, min_solidity)
 #--- Section 4: Registry and the common interface ---
-#name -> (category, target, function). target "liver" functions are called as f(gray, body), target "tumor" functions as f(gray, liver_mask)
+#name -> (category, target, function)
+#target "liver" functions are called as f(gray, body), target "tumor" functions as f(gray, liver_mask)
 ALGORITHMS = {
     "multiotsu": ("thresholding", "liver", lambda gray, body: strategy_a_organ(gray, body)[0]),
     "watershed": ("region / edge (marker-controlled)", "liver", lambda gray, body: strategy_b_organ(gray, body)[0]),
@@ -437,12 +495,19 @@ MEMBER_ALGORITHMS = {1: ("multiotsu", "watershed"),
                      2: ("adaptive", "seeded_region_growing"),
                      3: ("local_background", "chan_vese"),
                      4: ("canny", "superpixel")}
-#Common interface used by the notebooks and the prototype: segment(gray, member, which) returns a boolean mask (liver for members 1-2, tumor for members 3-4). which = 0 or 1 picks the member's first or second algorithm, and organ is an optional liver mask for tumor members
+#Common interface used by the notebooks and the prototype: segment(gray, member, which) returns a boolean mask (liver for members 1-2, tumor for members 3-4)
+#which = 0 or 1 picks the member's first or second algorithm, and organ is an optional liver mask for tumor members
 def segment(gray, member, which = 0, organ = None):
     name = MEMBER_ALGORITHMS[member][which]
     return segment_with(gray, name, organ)
-#Tumor algorithms that search the liver mask plus the reclaimed dark tissue (see reclaim_dark_tissue). Member 4's Canny and superpixel algorithms keep the plain liver mask because the reclaim did not help them
+#Tumor algorithms that search the liver mask plus the reclaimed dark tissue (see reclaim_dark_tissue)
+#Member 4's Canny and superpixel algorithms keep the plain liver mask because the reclaim did not help them
 RECLAIM_ALGORITHMS = ("local_background", "chan_vese")
+#Of these, the algorithms that take the liver median and spread from the plain liver and not from the enlarged search area (Chan-Vese reacts strongly to a shifted reference brightness, local-background does not gain from it)
+PLAIN_LIVER_STATS_ALGORITHMS = ("chan_vese",)
+#Chan-Vese also gets the exo step (exo_tissue), which raised its training Dice a lot
+#Local-background did not gain from it
+EXO_ALGORITHMS = ("chan_vese",)
 #Run any algorithm of the registry by name (used to compare extra algorithms)
 def segment_with(gray, name, organ = None):
     _, target, fn = ALGORITHMS[name]
@@ -453,5 +518,10 @@ def segment_with(gray, name, organ = None):
     if organ is None:
         organ = locate_liver(gray, body)
         if name in RECLAIM_ALGORITHMS:
+            plain = organ
             organ = reclaim_dark_tissue(gray, organ)
+            if name in EXO_ALGORITHMS:
+                organ = fill_holes(organ | exo_tissue(gray, organ, plain))
+            if name in PLAIN_LIVER_STATS_ALGORITHMS:
+                return fn(gray, organ, ref_organ = plain)
     return fn(gray, organ)

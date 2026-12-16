@@ -7,13 +7,15 @@ import features as feat
 import segmentation as seg
 from classifiers import tune_classifier, cross_validate_model, summarize_folds, evaluate_model
 #Phase 3: ROI-level Classification (extra analysis)
-#Classifies a soft-tissue ROI as healthy tissue (class 0) or tumor (class 1). The classifiers and cross-validation are in classifiers.py
+#Classifies a soft-tissue ROI as healthy tissue (class 0) or tumor (class 1)
+#The classifiers and cross-validation are in classifiers.py
 
 #================================
 #Task 1: Building the ROI dataset
 #================================
 #--- Section 1: Tumor and Healthy-tissue ROIs ---
-#Three kinds of ROI are collected from every slice that shows enough liver: "tumor" (a connected piece of the ground-truth tumor, class 1), "control" (a copy of a tumor's exact shape and size moved to tumor-free liver, class 0) and "fp_candidate" (a dark blob proposed by the Phase 2 lesion detector that is not tumor, class 0). Controls give both classes the same area and shape, so the classifier cannot win on size alone, and candidates are the realistic look-alikes (vessels, fissures, noise) that a detector must reject
+#Three kinds of ROI are collected from every slice that shows enough liver: "tumor" (a connected piece of the ground-truth tumor, class 1), "control" (a copy of a tumor's exact shape and size moved to tumor-free liver, class 0) and "fp_candidate" (a dark blob proposed by the Phase 2 lesion detector that is not tumor, class 0)
+#Controls give both classes the same area and shape, so the classifier cannot win on size alone, and candidates are the realistic look-alikes (vessels, fissures, noise) that a detector must reject
 MIN_ROI_AREA = 30
 #Minimum number of liver pixels for a slice to be used
 MIN_LIVER_PX = 3000
@@ -21,7 +23,8 @@ MIN_LIVER_PX = 3000
 def split_components(mask, min_area = MIN_ROI_AREA):
     lab, n = ndi.label(mask)
     return [lab == i for i in range(1, n + 1) if (lab == i).sum() >= min_area]
-#Places a copy of the tumor shape at a random position fully inside the allowed region. Returns None if it does not fit anywhere after the given number of attempts
+#Places a copy of the tumor shape at a random position fully inside the allowed region
+#Returns None if it does not fit anywhere after the given number of attempts
 def shape_matched_control(tumor_roi, allowed, rng, tries = 300):
     ys, xs = np.where(tumor_roi)
     shape = tumor_roi[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
@@ -99,7 +102,8 @@ def run_classification(data_dir, names = ("svm", "knn", "rf"), seed = 42):
 #=============================================
 #Task 3: ROI Feature Analysis (for the report)
 #=============================================
-#Compares each feature between healthy and tumor ROIs (mean, std and a one-way ANOVA F-test). Returns a list of rows (name, mean_healthy, std_healthy, mean_tumor, std_tumor, F, p)
+#Compares each feature between healthy and tumor ROIs (mean, std and a one-way ANOVA F-test)
+#Returns a list of rows (name, mean_healthy, std_healthy, mean_tumor, std_tumor, F, p)
 def feature_table(X, y, names = feat.FEATURE_NAMES):
     rows = []
     for j, n in enumerate(names):

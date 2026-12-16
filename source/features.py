@@ -3,7 +3,8 @@ from scipy import stats
 from skimage.feature import graycomatrix
 from skimage.measure import label, regionprops
 #Phase 3: Feature Extraction
-#Every ROI is a boolean mask (True = pixel inside the region, one connected region). Texture features use the windowed 0-255 image and first-order statistics use the raw HU slice
+#Every ROI is a boolean mask (True = pixel inside the region, one connected region)
+#Texture features use the windowed 0-255 image and first-order statistics use the raw HU slice
 
 #==========================
 #Task 1: Feature Extraction
@@ -34,7 +35,8 @@ GLCM_NAMES = ["glcm_energy", "glcm_contrast", "glcm_homogeneity", "glcm_correlat
 GLCM_ANGLES = (0, 45, 90, 135)
 #Number of gray levels after quantization (256 levels would give a sparse matrix on a small ROI)
 GLCM_LEVELS = 32
-#Co-occurrence matrices of the ROI for each angle, normalized to probabilities, with shape (L, L, n_angles). Pixels are quantized to levels 1..L inside the mask, and level 0 marks "outside the ROI" and is removed afterwards, so only pixel pairs that are both inside the ROI are counted
+#Co-occurrence matrices of the ROI for each angle, normalized to probabilities, with shape (L, L, n_angles)
+#Pixels are quantized to levels 1..L inside the mask, and level 0 marks "outside the ROI" and is removed afterwards, so only pixel pairs that are both inside the ROI are counted
 def roi_glcm(gray, mask, distance = 1, levels = GLCM_LEVELS, angles = GLCM_ANGLES):
     ys, xs = np.where(mask)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
@@ -58,7 +60,8 @@ def glcm_from_matrix(P):
     nz = P[P > 0]
     entropy = -np.sum(nz * np.log2(nz))
     return np.array([energy, contrast, homogeneity, correlation, entropy])
-#GLCM features for every angle, shape (n_angles, 5). Used for the per-angle analysis table in the report
+#GLCM features for every angle, shape (n_angles, 5)
+#Used for the per-angle analysis table in the report
 def glcm_features_per_angle(gray, mask):
     P = roi_glcm(gray, mask)
     return np.array([glcm_from_matrix(P[:, :, a]) for a in range(P.shape[2])])
@@ -77,13 +80,15 @@ def first_order_features(hu, mask):
 #--- Section 4: Feature vector x = [f1, ..., fd] ---
 #Names of all features, in the order of the vector returned by extract_features
 FEATURE_NAMES = SHAPE_NAMES + GLCM_NAMES + FIRST_ORDER_NAMES
-#Full feature vector of one ROI: shape (6) + GLCM (5) + first-order (4) = 15 features. hu is the raw HU slice, gray is the windowed 0-255 slice and mask is the boolean ROI mask
+#Full feature vector of one ROI: shape (6) + GLCM (5) + first-order (4) = 15 features
+#hu is the raw HU slice, gray is the windowed 0-255 slice and mask is the boolean ROI mask
 def extract_features(hu, gray, mask):
     return np.concatenate([shape_features(mask), glcm_features(gray, mask), first_order_features(hu, mask)])
 #--- Section 5: Features of a whole image (member images are 8-bit PNGs, there is no HU array) ---
 #Names of the 15 features when the first-order statistics are taken from the gray levels
 IMAGE_FEATURE_NAMES = SHAPE_NAMES + GLCM_NAMES + ["mean_gray", "variance_gray", "skewness_gray", "kurtosis_gray"]
-#Feature vector of one image from its predicted organ mask (gray = original gray level image, mask = boolean mask). An empty mask gives all zeros
+#Feature vector of one image from its predicted organ mask (gray = original gray level image, mask = boolean mask)
+#An empty mask gives all zeros
 def extract_image_features(gray, mask):
     if mask.sum() < 3:
         return np.zeros(len(IMAGE_FEATURE_NAMES))
