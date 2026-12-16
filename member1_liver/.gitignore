@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data_synthetic/
+# results/ and models/ are committed so teammates can open the app without retraining
+# raw LiTS volumes are large - keep them outside the repo
+*.nii
+*.nii.gz

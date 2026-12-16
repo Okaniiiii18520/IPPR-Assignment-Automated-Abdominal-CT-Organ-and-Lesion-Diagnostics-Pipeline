@@ -1,0 +1,64 @@
+# =============================================================================
+# Group prototype registry - ONE interface for all four members (lecture, 26 Nov).
+# Each member adds one entry. Paths are relative to the Implementation folder.
+#
+#   id            short id, also the folder name under group/
+#   label         shown in the app
+#   organ         organ(s) this member segments (comma separated)
+#   name          the member's name - the lecturer picks results by name
+#   images        folder with the member's ORIGINAL 8-bit images <image_id>.png / .jpg
+#                 (no HU - lecture 3 Dec). If a manifest.csv is there, its slice_id /
+#                 image_id column (+ optional split column: train / test) lists the images.
+#   ground_truth  (optional) folder with <image_id>_<organ>.png masks
+#   masks         (optional) folder with this member's PRE-COMPUTED results
+#                 <image_id>_<organ>.png - used when there is no plugin
+#   plugin        (optional) group/<id>/plugin.py with segment(...) - runs live, so the
+#                 member's method can also be applied to an uploaded image or to
+#                 another member's image (see group/_template/plugin.py)
+#   results       (optional) folder with the member's CSV tables / figures / Excel file
+#   enabled       false = shown as "not added yet"
+# =============================================================================
+members:
+  - id: member1
+    name: Shaad
+    label: "Shaad (Member 1) - Liver"
+    organ: liver, tumour         # tumour = lesion candidates inside the liver
+    images: data
+    ground_truth: data
+    masks: results/masks
+    plugin: group/member1/plugin.py
+    results: results
+    enabled: true
+
+  - id: member2
+    name: "Member 2"
+    label: "Member 2"
+    organ: liver
+    images: group/member2/images
+    ground_truth: group/member2/ground_truth
+    masks: group/member2/masks
+    plugin: group/member2/plugin.py
+    results: group/member2/results
+    enabled: false
+
+  - id: member3
+    name: "Member 3"
+    label: "Member 3"
+    organ: tumour
+    images: group/member3/images
+    ground_truth: group/member3/ground_truth
+    masks: group/member3/masks
+    plugin: group/member3/plugin.py
+    results: group/member3/results
+    enabled: false
+
+  - id: member4
+    name: "Member 4"
+    label: "Member 4"
+    organ: tumour
+    images: group/member4/images
+    ground_truth: group/member4/ground_truth
+    masks: group/member4/masks
+    plugin: group/member4/plugin.py
+    results: group/member4/results
+    enabled: false

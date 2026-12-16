@@ -1,0 +1,6 @@
+{
+  "rule": "highest mean liver CNR on train among algorithms with mean PSNR >= 20 dB and edge strength >= 70% of the original",
+  "selected": "blpf",
+  "cnr": 1.089,
+  "psnr": 26.75
+}
