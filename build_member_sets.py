@@ -21,11 +21,11 @@ import utilities as util
 #Task 1: Selection rules
 #=======================
 DEFAULT_DATA_DIR = Path(__file__).parent / "data"
-#images with the organ
+#Images with the organ
 N_TRAIN, N_TEST = 40, 10
-#images without the organ
+#Images without the organ
 N_NEG_TRAIN, N_NEG_TEST = 10, 5
-#test images must come from at least this many patients (a single patient is not a varied test set)
+#Test images must come from at least this many patients (a single patient is not a varied test set)
 MIN_TEST_PATIENTS = 3
 #A liver slice must show a reasonable amount of liver
 MIN_LIVER_PX = 3000

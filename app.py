@@ -6,10 +6,11 @@ import numpy as np
 from PIL import Image, ImageTk
 sys.path.insert(0, str(Path(__file__).resolve().parent / "source"))
 import classification as cls
+import member1_adapter as m1a
 import members as mem
 import pipeline as pipe
 import segmentation as seg
-#Prototype: one group interface for all four members
+#Prototype: one group interface for all four members, plus member 1's standalone pipeline when member1_liver/ exists
 #Pick a member, one of that member's images (or open any image file) and one of the member's two algorithms
 #The window then shows the original image, the mask (in the middle) and the result outlined on the original image
 #Run with: python app.py
@@ -20,14 +21,23 @@ import segmentation as seg
 #--- Section 1: Settings ---
 #The algorithms are tuned for 512 x 512 CT slices
 IMAGE_SIZE = 512
-#size of each of the three views on the screen
+#Size of each of the three views on the screen
 DISPLAY_SIZE = 340
 MEMBER_ORGAN = {k: cls.member_organ(k) for k in seg.MEMBER_ALGORITHMS}
+#Member 1's standalone pipeline (member1_liver/) is listed as one more entry when that folder exists
+OWN = "own"
+if m1a.available():
+    MEMBER_ORGAN[OWN] = "liver"
+MEMBER_IDS = list(MEMBER_ORGAN)
 #Text of the member box, e.g. "Member 1 - liver"
 def member_text(member):
+    if member == OWN:
+        return "Member 1 (own pipeline) - liver"
     return f"Member {member} - {MEMBER_ORGAN[member]}"
 #Text of the algorithm box, e.g. "multiotsu (thresholding)"
 def algorithm_text(member, which):
+    if member == OWN:
+        return m1a.ALGORITHMS[which]
     name = seg.MEMBER_ALGORITHMS[member][which]
     return f"{name} ({seg.ALGORITHMS[name][0]})"
 #Convert an array (gray 0-255 or RGB) to an image the window can show
@@ -50,7 +60,7 @@ class PrototypeApp:
         bar = tk.Frame(self.root)
         bar.pack(fill = "x", padx = 10, pady = 8)
         tk.Label(bar, text = "Member").pack(side = "left")
-        self.member_box = ttk.Combobox(bar, state = "readonly", width = 18, values = [member_text(k) for k in MEMBER_ORGAN])
+        self.member_box = ttk.Combobox(bar, state = "readonly", width = 30, values = [member_text(k) for k in MEMBER_ORGAN])
         self.member_box.current(0)
         self.member_box.pack(side = "left", padx = 6)
         self.member_box.bind("<<ComboboxSelected>>", lambda e: self.on_member_change())
@@ -94,7 +104,7 @@ class PrototypeApp:
 #--- Section 1: Member and image selection ---
     #Member (1-4) currently chosen
     def member(self):
-        return self.member_box.current() + 1
+        return MEMBER_IDS[self.member_box.current()]
     #Algorithm number (0 or 1) currently chosen
     def which(self):
         return max(self.algorithm_box.current(), 0)
@@ -103,11 +113,14 @@ class PrototypeApp:
         member = self.member()
         self.algorithm_box.config(values = [algorithm_text(member, w) for w in range(2)])
         self.algorithm_box.current(0)
-        table = mem.member_table(member)
-        self.rows = [r for _, r in table.iterrows()]
+        if member == OWN:
+            self.rows = m1a.image_rows()
+        else:
+            table = mem.member_table(member)
+            self.rows = [r for _, r in table.iterrows()]
         self.listbox.delete(0, "end")
         for r in self.rows:
-            has_organ = int(r["has_organ"]) if "has_organ" in table.columns else 1
+            has_organ = int(r["has_organ"]) if "has_organ" in r else 1
             self.listbox.insert("end", f"{r['split']} | {Path(r['image']).name} | {'organ' if has_organ else 'no organ'}")
         if self.rows:
             self.listbox.selection_set(0)
@@ -118,8 +131,11 @@ class PrototypeApp:
         if not picked:
             return
         r = self.rows[picked[0]]
-        self.gray = mem.load_image(r["image"])
-        self.truth = mem.binary_mask(mem.load_image(r["mask"]), MEMBER_ORGAN[self.member()])
+        if self.member() == OWN:
+            self.gray, self.truth = m1a.load_image(r["image"]), m1a.load_image(r["mask"]) > 0
+        else:
+            self.gray = mem.load_image(r["image"])
+            self.truth = mem.binary_mask(mem.load_image(r["mask"]), MEMBER_ORGAN[self.member()])
         self.run()
     #Any image file (for example a test image from the lecturer): no ground truth is available
     def open_file(self):
@@ -141,7 +157,10 @@ class PrototypeApp:
         self.status.config(text = "Segmenting...")
         self.root.update_idletasks()
         try:
-            out = pipe.segment_for_display(member, which, self.gray, self.truth, self.show_truth.get())
+            if member == OWN:
+                out = m1a.segment_for_display(which, self.gray, self.truth, self.show_truth.get())
+            else:
+                out = pipe.segment_for_display(member, which, self.gray, self.truth, self.show_truth.get())
         except Exception as err:
             messagebox.showerror("Segmentation failed", str(err))
             return
@@ -154,6 +173,8 @@ class PrototypeApp:
             text += f" | Dice {out['dice']:.3f}, IoU {out['iou']:.3f} against the ground truth"
         else:
             text += " | no ground truth for this image"
+        if out.get("diagnosis"):
+            text += f" | classifier: {out['diagnosis']}"
         self.status.config(text = text)
 
 if __name__ == "__main__":

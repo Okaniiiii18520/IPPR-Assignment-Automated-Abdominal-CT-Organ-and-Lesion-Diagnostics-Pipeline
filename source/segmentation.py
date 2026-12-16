@@ -112,7 +112,7 @@ def strategy_a_organ(gray, body, classes = 4, open_r = 5, close_r = 9):
     best, best_score = np.zeros(gray.shape, bool), 0.0
     for k in range(1, classes):
         cand = (labels == k) & body
-        #opening disconnects the liver from touching organs (stomach, muscle, vessels)
+        #Opening disconnects the liver from touching organs (stomach, muscle, vessels)
         cand = opening(cand, disk_se(open_r))
         comp, score = select_liver_component(cand, bbox)
         #Skip classes whose component does not have a liver-like median intensity
@@ -121,7 +121,7 @@ def strategy_a_organ(gray, body, classes = 4, open_r = 5, close_r = 9):
         if score > best_score:
             best, best_score = comp, score
     if best.any():
-        #closing + hole filling recover the boundary and the dark lesions inside the liver
+        #Closing + hole filling recover the boundary and the dark lesions inside the liver
         best = fill_holes(closing(best, disk_se(close_r)))
         best = opening(best, disk_se(3))
         best, _ = select_liver_component(best, bbox)
@@ -143,7 +143,7 @@ def strategy_b_organ(gray, body, tol = 28, fg_erode = 8, bg_dilate = 15):
     ref = np.median(sample)
     band = body & (np.abs(gray.astype(np.int16) - ref) <= tol)
     band = opening(band, disk_se(3))
-    #keep the band component that is large and close to the expected position
+    #Keep the band component that is large and close to the expected position
     coarse, _ = select_liver_component(band, bbox)
     if not coarse.any():
         return coarse, ref
@@ -169,7 +169,7 @@ def segment_lesion(gray, organ, k = 2.0, min_drop = 10, min_area = 60, edge_r = 
     if organ.sum() < 500:
         return np.zeros(gray.shape, bool)
     smooth = cv2.GaussianBlur(gray, (0, 0), 1.5)
-    #erode the organ so the darker boundary pixels (partial volume, fat) are not taken as lesion
+    #Erode the organ so the darker boundary pixels (partial volume, fat) are not taken as lesion
     inner = erode(organ, disk_se(edge_r))
     if inner.sum() < 200:
         return np.zeros(gray.shape, bool)
@@ -181,7 +181,7 @@ def segment_lesion(gray, organ, k = 2.0, min_drop = 10, min_area = 60, edge_r = 
     cand = opening(cand, disk_se(2))
     cand = closing(cand, disk_se(3))
     cand = remove_small_components(cand, min_area)
-    #shape filter: keep compact blobs only
+    #Shape filter: keep compact blobs only
     out = np.zeros(gray.shape, bool)
     lab = label(cand)
     for r in regionprops(lab):
@@ -308,7 +308,7 @@ def seeded_region_growing_organ(gray, body, tol = 22, open_r = 7, close_r = 9):
     img = smooth.copy()
     img[sy, sx] = ref
     grown = flood(img, (sy, sx), tolerance = tol) & body
-    #opening cuts thin bridges to touching organs, then the largest, best-placed component is kept
+    #Opening cuts thin bridges to touching organs, then the largest, best-placed component is kept
     grown = opening(grown, disk_se(open_r))
     comp, _ = select_liver_component(grown, bbox)
     if comp.any():
@@ -388,7 +388,7 @@ def canny_lesion(gray, organ, low = 40, high = 60, min_drop = 10, floor = 95, mi
     closed = closing(dilate(edges, disk_se(1)), disk_se(3))
     filled = fill_holes(closed) & ~closed
     filled = opening(filled, disk_se(2))
-    #keep only filled regions whose mean gray level is clearly below the liver
+    #Keep only filled regions whose mean gray level is clearly below the liver
     lab, n = ndi.label(filled)
     cand = np.zeros(gray.shape, bool)
     for i in range(1, n + 1):
@@ -421,21 +421,21 @@ def local_background_lesion(gray, organ, bg_sigma = 30, core_k = 1.6, min_core =
     smooth, inner, med, sigma = ctx
     sm = smooth.astype(np.float32)
     sigma = float(np.clip(sigma, 4.0, 14.0))
-    #healthy tissue = close to the liver median and away from dark blobs
+    #Healthy tissue = close to the liver median and away from dark blobs
     healthy = inner & (sm >= med - 1.3 * sigma) & (sm <= med + 2.5 * sigma)
     dark = opening(inner & (sm < med - 1.4 * sigma), disk_se(2))
     if dark.any():
         healthy &= ~dilate(dark, disk_se(8))
     if healthy.sum() < 400:
         healthy = inner
-    #local background = blurred healthy pixels divided by the blurred healthy weight (so tumors do not pull it down), kept near the liver median where there is little healthy support
+    #Local background = blurred healthy pixels divided by the blurred healthy weight (so tumors do not pull it down), kept near the liver median where there is little healthy support
     w = healthy.astype(np.float32)
     num = cv2.GaussianBlur(sm * w, (0, 0), bg_sigma)
     den = cv2.GaussianBlur(w, (0, 0), bg_sigma)
     bg = np.where(den > 1e-3, num / np.maximum(den, 1e-3), med)
     bg = np.clip(bg, med - 8, med + 10)
     deficit = bg - sm
-    #cores = clearly darker than the local background, then grown into the softer dark pixels next to them
+    #Cores = clearly darker than the local background, then grown into the softer dark pixels next to them
     t_core = max(core_k * sigma, min_core)
     core = inner & (deficit >= t_core) & (sm > floor)
     core = fill_holes(opening(core, disk_se(2)))
@@ -468,7 +468,7 @@ def local_background_lesion(gray, organ, bg_sigma = 30, core_k = 1.6, min_core =
             scores.append((i, contrast))
     if not scores:
         return np.zeros(gray.shape, bool)
-    #drop blobs whose contrast is far below the strongest blob of the image
+    #Drop blobs whose contrast is far below the strongest blob of the image
     best = max(c for _, c in scores)
     keep_c = min(13.0, max(min_contrast, 0.35 * best)) if best >= 18 else min_contrast
     for i, c in scores:
