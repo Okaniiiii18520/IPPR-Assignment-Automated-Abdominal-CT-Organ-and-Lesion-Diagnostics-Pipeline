@@ -37,7 +37,7 @@ python app.py
 
 1. Pick a member, an image and an algorithm. A member image is segmented as soon as it is selected.
 2. Tick "Show ground truth" to see the doctor's outline in green.
-3. To use another image, click "Open image file" and then "Segment". The algorithms expect 512 x 512 slices with the liver window (level 50, width 350). Dice and IoU are shown when a mask with the same file name is in a `masks` folder next to the image.
+3. To use another image, click "Open image file" and then "Segment". The algorithms expect 512 x 512 slices with the liver window (level 50, width 350). Dice and IoU are shown when a mask with the same file name is in a `masks` folder next to the image. `test_images/` has 20 liver and 20 tumor slices with masks to try.
 
 **Notebooks**
 
@@ -73,6 +73,7 @@ source/
   members.py            Reads the image sets
   member1_adapter.py    Connects member 1's own pipeline to the prototype
   utilities.py          Loading and windowing helpers
+test_images/            Example slices with masks, to open by hand in the prototype
 ```
 
 ## Data
@@ -108,7 +109,3 @@ Pooled Dice (all pixels of a split counted together):
 | 4 (tumor) | Superpixels | 0.392 | 0.765 |
 
 The tumor test scores describe large, clearly visible tumors and not all tumors. On the original test sets, which also had small tumors, the pooled Dice was 0.639 and 0.369 for member 3 and 0.422 and 0.426 for member 4 (same algorithm order).
-
-## AI assistance
-
-TODO: each member lists the files that were built or changed with AI assistance.
