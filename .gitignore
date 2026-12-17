@@ -15,6 +15,9 @@ Thumbs.db
 data/liver_slices/
 data/no_liver_slices/
 
+# Copy of the image sets written by build_member_sets.py for checking
+data_rebuilt/
+
 # Raw CT volumes and temporary archives
 *.nii
 *.nii.gz

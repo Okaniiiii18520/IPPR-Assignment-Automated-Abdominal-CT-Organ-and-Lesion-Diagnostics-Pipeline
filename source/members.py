@@ -6,7 +6,7 @@ from PIL import Image
 #===========================================================================
 #Per-member image loader (used by every member's pipeline and the prototype)
 #===========================================================================
-#Reads data/assignments.csv written by build_member_sets.py
+#Reads data/assignments.csv, the list of every member's images (build_member_sets.py shows how it was made)
 #Images are 8-bit grayscale PNGs (liver window) and masks use 0 = background, 1 = liver, 2 = tumor
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 #Table of one member's images (columns: split, has_organ, patient, slice, image, mask, ...)

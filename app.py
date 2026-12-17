@@ -54,6 +54,8 @@ class PrototypeApp:
         self.gray, self.truth, self.rows = None, None, []
         #Label mask (0 background, 1 liver, 2 tumor) of an opened file, and whether it still waits for the Segment button
         self.labels, self.pending = None, False
+        #Pixel size in mm of the current image (only member 1's own pipeline needs it, None = unknown)
+        self.spacing = None
         self.show_truth = tk.BooleanVar(value = False)
         self.build_controls()
         self.build_views()
@@ -138,6 +140,7 @@ class PrototypeApp:
         r = self.rows[picked[0]]
         if self.member() == OWN:
             self.gray, self.truth = m1a.load_image(r["image"]), m1a.load_image(r["mask"]) > 0
+            self.spacing = r["spacing"]
         else:
             self.gray = mem.load_image(r["image"])
             self.truth = mem.binary_mask(mem.load_image(r["mask"]), MEMBER_ORGAN[self.member()])
@@ -154,6 +157,7 @@ class PrototypeApp:
         if img.size != (IMAGE_SIZE, IMAGE_SIZE):
             img = img.resize((IMAGE_SIZE, IMAGE_SIZE), Image.BICUBIC)
         self.gray, self.truth, self.labels = np.array(img), None, None
+        self.spacing = None
         mask_path = Path(path).parent / "masks" / Path(path).name
         if mask_path.exists():
             labels = Image.open(mask_path)
@@ -189,7 +193,7 @@ class PrototypeApp:
         self.root.update_idletasks()
         try:
             if member == OWN:
-                out = m1a.segment_for_display(which, self.gray, truth, self.show_truth.get())
+                out = m1a.segment_for_display(which, self.gray, truth, self.show_truth.get(), self.spacing)
             else:
                 out = pipe.segment_for_display(member, which, self.gray, truth, self.show_truth.get())
         except Exception as err:
@@ -205,7 +209,7 @@ class PrototypeApp:
         else:
             text += " | no ground truth for this image"
         if out.get("diagnosis"):
-            text += f" | classifier: {out['diagnosis']}"
+            text += f" | classifier: {out['diagnosis']}" + ("" if self.spacing else " (pixel size not known, so less reliable)")
         self.status.config(text = text)
 
 if __name__ == "__main__":

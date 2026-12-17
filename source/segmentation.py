@@ -6,7 +6,6 @@ from skimage.segmentation import watershed, flood, morphological_chan_vese, slic
 from sklearn.cluster import KMeans
 from skimage.measure import regionprops, label
 import enhancement as enh
-import utilities as util
 #Phase 2: Morphological Processing & Organ Segmentation
 #Input images are 2-D uint8 (0-255) windowed slices (see utilities.hu_to_gray) and all masks are boolean arrays (True = pixel belongs to the organ / lesion)
 #Everything above Task 3 is shared by all members, while Task 3 holds the per-member algorithms and the common segment(gray, member) interface
@@ -188,18 +187,6 @@ def segment_lesion(gray, organ, k = 2.0, min_drop = 10, min_area = 60, edge_r = 
         if r.solidity >= min_solidity:
             out[lab == r.label] = True
     return out
-#--- Section 5: Full slice pipeline ---
-#Runs the whole Phase 1 -> Phase 2 chain on one raw HU slice
-#strategy is "A" (Multi-Otsu) or "B" (marker-controlled watershed), and the result is a dict of masks and images
-def segment_slice(hu, strategy = "A"):
-    gray = smooth_for_segmentation(util.hu_to_gray(hu))
-    body = enh.body_mask(hu)
-    if strategy == "A":
-        organ, _ = strategy_a_organ(gray, body)
-    else:
-        organ, _ = strategy_b_organ(gray, body)
-    lesion = segment_lesion(gray, organ)
-    return {"gray": gray, "body": body, "organ": organ, "lesion": lesion}
 
 #===========================================
 #Task 3: Per-member algorithms (members 1-4)
@@ -208,8 +195,8 @@ def segment_slice(hu, strategy = "A"):
 #Member 1 (liver): Multi-Otsu thresholding [thresholding] + marker-controlled watershed [region/edge]
 #Member 2 (liver): adaptive (local) thresholding [thresholding] + seeded region growing [region-based]
 #Member 3 (tumor): local-background thresholding [thresholding] + Chan-Vese level set [active contour]
-#Member 4 (tumor): Canny edges + contour filling [edge-based] + SLIC superpixel merging [region-based]
-#Tumor algorithms work inside a liver mask from locate_liver() (plus reclaim_dark_tissue() for member 3, and exo_tissue() for Chan-Vese) unless a liver mask is passed in, and passing the ground-truth liver measures the tumor step on its own
+#Member 4 (tumor): Canny edges + edge-bounded dark regions [edge-based] + SLIC superpixel merging [region-based]
+#Tumor algorithms work inside a liver mask from locate_liver() (plus reclaim_dark_tissue() for members 3 and 4, and exo_tissue() for all of them except local-background) unless a liver mask is passed in, and passing the ground-truth liver measures the tumor step on its own
 #--- Section 1: Image-only helpers (members' images are 8-bit PNGs, not HU) ---
 #Body mask from the windowed gray image (in the liver window, air below -125 HU is clipped to gray 0)
 #Takes the largest connected component and fills lung / bowel gas
@@ -377,25 +364,51 @@ def chan_vese_lesion(gray, organ, min_drop = 10, n_iter = 40, smoothing = 2, flo
     inside[sl] = cv
     dark_side = inside if smooth[inside & inner].mean() < smooth[~inside & inner].mean() else ~inside
     return _clean_lesion(dark_side & inner & (smooth > floor) & (smooth < med - 0.5 * min_drop), min_area, min_solidity)
+#Clean-up of the Canny tumor candidates: a blob that is not compact is often a tumor joined to a dark vessel, so it is not thrown away but cut apart with larger and larger openings until compact pieces are left
+#Every piece gets the score (darkness below the liver median) x sqrt(area), and pieces far below the best score of the image are dropped
+def _split_lesion(cand, smooth, med, open_r, keep, min_area = 100, min_solidity = 0.75):
+    cand = closing(opening(cand, disk_se(open_r)), disk_se(3))
+    compact = lambda m: m.sum() >= min_area and regionprops(m.astype(np.uint8))[0].solidity >= min_solidity
+    pieces = []
+    lab, n = ndi.label(cand)
+    for i in range(1, n + 1):
+        blob = lab == i
+        found = [blob] if compact(blob) else []
+        for r in (3, 5, 7, 9):
+            if found:
+                break
+            parts, m = ndi.label(opening(blob, disk_se(r)))
+            found = [parts == j for j in range(1, m + 1) if compact(parts == j)]
+        pieces += [((med - smooth[p].mean()) * np.sqrt(p.sum()), p) for p in found]
+    out = np.zeros(cand.shape, bool)
+    best = max((score for score, _ in pieces), default = 0)
+    for score, p in pieces:
+        if score >= keep * best:
+            out |= p
+    return out
 #Member 4, algorithm 1: edge-based
-#Canny edges inside the eroded liver are closed and the enclosed areas filled, and areas clearly darker than the liver median are tumors
-def canny_lesion(gray, organ, low = 40, high = 60, min_drop = 10, floor = 95, min_area = 60, min_solidity = 0.8):
-    ctx = _lesion_context(gray, organ)
+#Canny edges (on a more strongly blurred image, so noise gives no edges) cut the dark tissue of the liver into separate regions, and a region is a tumor when it is clearly darker than the liver median and enough of its outline lies on an edge
+#The outline does not have to be a closed edge loop, because the edge of a faint tumor nearly always has gaps
+def canny_lesion(gray, organ, edge_r = 4, blur = 2.5, low = 15, high = 30, min_drop = 12, soft = 0.85, floor = 95, min_edge = 0.4, open_r = 3, keep = 0.4):
+    ctx = _lesion_context(gray, organ, edge_r)
     if ctx is None:
         return np.zeros(gray.shape, bool)
     smooth, inner, med, _ = ctx
-    edges = (cv2.Canny(smooth, low, high) > 0) & inner
-    closed = closing(dilate(edges, disk_se(1)), disk_se(3))
-    filled = fill_holes(closed) & ~closed
-    filled = opening(filled, disk_se(2))
-    #Keep only filled regions whose mean gray level is clearly below the liver
-    lab, n = ndi.label(filled)
+    edges = cv2.Canny(cv2.GaussianBlur(gray, (0, 0), blur), low, high) > 0
+    dark = inner & (smooth < med - soft * min_drop) & (smooth > floor)
+    lab, n = ndi.label(opening(dark & ~dilate(edges, disk_se(1)), disk_se(2)))
+    near_edge = dilate(edges, disk_se(3))
     cand = np.zeros(gray.shape, bool)
     for i in range(1, n + 1):
-        comp = lab == i
-        if comp.sum() >= min_area and smooth[comp].mean() < med - min_drop:
-            cand |= comp
-    return _clean_lesion(dilate(cand, disk_se(2)) & inner & (smooth > floor), min_area, min_solidity)
+        region = lab == i
+        if region.sum() < 30 or smooth[region].mean() > med - min_drop:
+            continue
+        #Grow back the pixels that the edge line took away, then measure the share of the outline that lies on an edge
+        region = dilate(region, disk_se(2))
+        outline = region & ~erode(region, disk_se(1))
+        if near_edge[outline].mean() >= min_edge:
+            cand |= region & inner
+    return _split_lesion(cand & (smooth > floor), smooth, med, open_r, keep)
 #Member 4, algorithm 2: region-based
 #SLIC superpixels (small regions of similar gray level) are computed inside the eroded liver, and superpixels whose mean is clearly below the liver median are merged into the tumor
 def superpixel_lesion(gray, organ, seg_px = 60, compactness = 0.05, min_drop = 10, floor = 95, min_area = 60, min_solidity = 0.8):
@@ -501,13 +514,16 @@ def segment(gray, member, which = 0, organ = None):
     name = MEMBER_ALGORITHMS[member][which]
     return segment_with(gray, name, organ)
 #Tumor algorithms that search the liver mask plus the reclaimed dark tissue (see reclaim_dark_tissue)
-#Member 4's Canny and superpixel algorithms keep the plain liver mask because the reclaim did not help them
-RECLAIM_ALGORITHMS = ("local_background", "chan_vese")
+RECLAIM_ALGORITHMS = ("local_background", "chan_vese", "canny", "superpixel")
 #Of these, the algorithms that take the liver median and spread from the plain liver and not from the enlarged search area (Chan-Vese reacts strongly to a shifted reference brightness, local-background does not gain from it)
 PLAIN_LIVER_STATS_ALGORITHMS = ("chan_vese",)
 #Chan-Vese also gets the exo step (exo_tissue), which raised its training Dice a lot
 #Local-background did not gain from it
-EXO_ALGORITHMS = ("chan_vese",)
+#Both algorithms of member 4 get it as well
+EXO_ALGORITHMS = ("chan_vese", "canny", "superpixel")
+#Share of the border of a reclaimed piece that the liver must cover (min_wrap of reclaim_dark_tissue), for the algorithms that do not use the default of 0.45
+#Both algorithms of member 4 use a stricter 0.6, chosen on the training images only
+RECLAIM_MIN_WRAP = {"canny": 0.6, "superpixel": 0.6}
 #Run any algorithm of the registry by name (used to compare extra algorithms)
 def segment_with(gray, name, organ = None):
     _, target, fn = ALGORITHMS[name]
@@ -519,7 +535,7 @@ def segment_with(gray, name, organ = None):
         organ = locate_liver(gray, body)
         if name in RECLAIM_ALGORITHMS:
             plain = organ
-            organ = reclaim_dark_tissue(gray, organ)
+            organ = reclaim_dark_tissue(gray, organ, min_wrap = RECLAIM_MIN_WRAP.get(name, 0.45))
             if name in EXO_ALGORITHMS:
                 organ = fill_holes(organ | exo_tissue(gray, organ, plain))
             if name in PLAIN_LIVER_STATS_ALGORITHMS:

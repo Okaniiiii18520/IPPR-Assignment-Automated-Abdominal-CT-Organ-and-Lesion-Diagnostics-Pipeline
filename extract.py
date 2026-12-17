@@ -67,19 +67,35 @@ def save_patient(folder, n, vol, seg, chosen):
     mk = np.stack([np.rot90(seg[:, :, i], 3) for i in chosen])
     np.savez_compressed(folder / f"patient_{n}.npz", hu=hu, mask=mk, index=chosen)
     return hu
-#--- Section 3: Whole extraction ---
+#--- Section 3: Orientation ---
+#The LiTS volumes are not all stored the same way round, so every patient is turned to the same view: front of the body up and the liver on the left of the image
+#Upside down: some volumes (for example 53 to 67 and 123 to 130) have the front of the body at the low end of axis 1, which the file's affine tells
+#Mirrored: some volumes (68 to 80) have the liver on the right, which the affine does not tell reliably, so the side is measured on the liver mask
+#Returns the two flips (axis 0 and axis 1) as slices, so they can be applied to a whole volume or to single slices
+def view_flips(seg, affine):
+    same, turned = slice(None), slice(None, None, -1)
+    liver_per_column = (seg >= 1).sum(axis = (1, 2))
+    mirrored = liver_per_column.sum() > 0 and np.average(np.arange(len(liver_per_column)), weights = liver_per_column) > len(liver_per_column) / 2
+    return turned if mirrored else same, turned if nib.aff2axcodes(affine)[1] == "P" else same
+#Returns the volume and the mask, always turned together
+def standard_view(vol, seg, affine):
+    flips = view_flips(seg, affine)
+    return vol[flips], seg[flips]
+#--- Section 4: Whole extraction ---
 #Extract one kind of slices ("liver" or "no_liver") of every patient into <data>/<subfolder>
 def extract(pairs, data_dir, kind):
     folder = data_dir / (LIVER_DIR if kind == "liver" else NO_LIVER_DIR)
     folder.mkdir(parents = True, exist_ok = True)
     rows = []
     for n, (vol_path, seg_path) in pairs.items():
-        vol = nib.load(str(vol_path)).get_fdata(dtype = np.float32)
+        vol_file = nib.load(str(vol_path))
+        vol = vol_file.get_fdata(dtype = np.float32)
         #Read in the file's own small type to save memory
         seg = np.rint(np.asarray(nib.load(str(seg_path)).dataobj)).astype(np.uint8)
         if vol.shape != seg.shape:
             print(f"patient {n}: shape mismatch {vol.shape} vs {seg.shape}, skipped")
             continue
+        vol, seg = standard_view(vol, seg, vol_file.affine)
         liver_px = (seg >= 1).sum(axis = (0, 1))
         tumor_px = (seg == 2).sum(axis = (0, 1))
         body_px = (vol > BODY_HU).sum(axis = (0, 1))

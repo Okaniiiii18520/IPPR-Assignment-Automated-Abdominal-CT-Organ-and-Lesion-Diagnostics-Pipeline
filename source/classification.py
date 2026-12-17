@@ -6,7 +6,7 @@ import members as mem
 import segmentation as seg
 #Phase 3: Image-level Feature Table & Classification
 #Every member classifies whole images: is the organ (liver for members 1-2, tumor for members 3-4) present or not? The table has one row per image with columns F1..F15 (features of the mask found by the member's segmentation algorithm) and the label Organ = 1 (present) or 0 (absent) taken from the ground-truth mask
-#The classifiers and cross-validation are in classifiers.py, and the older ROI-based healthy-vs-tumor experiment is kept in classification_roi.py
+#The classifiers and cross-validation are in classifiers.py
 
 #===========================
 #Task 1: Image Feature Table
@@ -52,7 +52,7 @@ def export_excel(table, path):
 #Task 2: Member Classification Experiment
 #========================================
 #--- Section 1: Hyper-parameter grids (small data) ---
-#Smaller hyper-parameter grids than the ROI experiment: a member has only 40 training images
+#Smaller hyper-parameter grids than the defaults in classifiers.py, because a member has only 50 training images
 SMALL_GRIDS = {
     "svm": clf.CLASSIFIERS["svm"][1],
     "knn": {"clf__n_neighbors": [3, 5, 7], "clf__weights": ["uniform", "distance"]},

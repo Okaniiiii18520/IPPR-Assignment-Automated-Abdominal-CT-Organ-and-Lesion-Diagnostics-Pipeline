@@ -37,21 +37,26 @@ def _setup():
             calib = load_json(calibration_path(cfg)) if calibration_path(cfg).exists() else {}
         _loaded.update(cfg = cfg, bundle = bundle, calib = calib, run_slice = run_slice)
     return _loaded
-#One row per manifest entry: split, image and mask paths, and whether the image shows a liver
+#One row per manifest entry: split, image and mask paths, whether the image shows a liver, and the pixel size in mm
 def image_rows():
     table = pd.read_csv(PACKAGE_DIR / "data" / "manifest.csv")
     rows = []
     for _, r in table.iterrows():
-        rows.append({"split": r["split"], "name": f"{r['slice_id']}.png", "has_organ": int(r["has_liver"]),
+        rows.append({"split": r["split"], "name": f"{r['slice_id']}.png", "has_organ": int(r["has_liver"]), "spacing": float(r["spacing_mm"]),
                      "image": PACKAGE_DIR / "data" / f"{r['slice_id']}.png", "mask": PACKAGE_DIR / "data" / f"{r['slice_id']}_liver.png"})
     return rows
+#Pixel size used for an image file whose real pixel size is not known: the median of the training images
+def default_spacing():
+    table = pd.read_csv(PACKAGE_DIR / "data" / "manifest.csv")
+    return float(table.loc[table["split"] == "train", "spacing_mm"].median())
 def load_image(path):
     return np.array(Image.open(path).convert("L"))
 #Same result dictionary as pipeline.segment_for_display, plus the classifier diagnosis when the classifier is loaded
 #The classifier was trained on seeded region growing masks, so the diagnosis is returned for that algorithm only
-def segment_for_display(which, gray, truth = None, show_truth = False):
+#spacing = pixel size in mm, which the classifier needs because it was trained on areas in real units (None = unknown)
+def segment_for_display(which, gray, truth = None, show_truth = False, spacing = None):
     s = _setup()
-    out = s["run_slice"](gray, s["cfg"], s["calib"], 1.0, s["bundle"], liver_strategy = STRATEGIES[which])
+    out = s["run_slice"](gray, s["cfg"], s["calib"], default_spacing() if spacing is None else spacing, s["bundle"], liver_strategy = STRATEGIES[which])
     mask = out["liver"].astype(bool)
     overlay = pipe.overlay_outline(gray, mask)
     if show_truth and truth is not None:

@@ -12,7 +12,7 @@ from sklearn.tree import DecisionTreeClassifier
 import metrics as met
 #Phase 3: Pattern Classification (classical classifiers)
 #Only classical classifiers are used (ten of them: SVM with RBF and linear kernels, k-NN, Random Forest, logistic regression, decision tree, Gaussian naive Bayes, LDA, gradient boosting and AdaBoost), with no pre-trained or deep-learning models
-#They are shared by classification.py (image level) and classification_roi.py (ROI level)
+#They are used by classification.py
 
 #==============================
 #Task 1: Pattern Classification
