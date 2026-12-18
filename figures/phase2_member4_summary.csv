@@ -1,0 +1,5 @@
+split,Algorithm,dice,iou,mean_dice,mean_iou,share_dice_ok
+train,canny,0.591,0.419,0.556,0.446,0.325
+train,superpixel,0.392,0.244,0.309,0.246,0.175
+test,canny,0.743,0.591,0.691,0.561,0.4
+test,superpixel,0.765,0.62,0.673,0.55,0.4
