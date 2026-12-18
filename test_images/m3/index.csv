@@ -1,0 +1,11 @@
+file,patient,slice,true_tumor_px,dice_m3_local_background,dice_m3_chan_vese
+tumor_01_p04_s436.png,4,436,7214,0.0,0.0
+tumor_02_p16_s394.png,16,394,3375,0.69,0.0
+tumor_03_p16_s403.png,16,403,6023,0.862,0.341
+tumor_04_p16_s421.png,16,421,8496,0.85,0.899
+tumor_05_p16_s431.png,16,431,6737,0.84,0.916
+tumor_06_p16_s440.png,16,440,3950,0.837,0.0
+tumor_07_p21_s382.png,21,382,1127,0.519,0.0
+tumor_08_p23_s331.png,23,331,1874,0.591,0.0
+tumor_09_p23_s345.png,23,345,1518,0.643,0.782
+tumor_10_p26_s316.png,26,316,1343,0.0,0.0
