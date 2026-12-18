@@ -164,14 +164,12 @@ def evaluate_enhancement(original, enhanced, organ_mask, ring_width = 15, ring_g
 #======================================
 #Every member applies six algorithms to the ORIGINAL image separately (never chained): 2 histogram methods (HE, CLAHE), 2 spatial filters (member specific) and 2 frequency filters
 #Spatial pair of each member
-MEMBER_SPATIAL = {1: ("bilateral", "median"),
-                  2: ("bilateral", "gaussian"),
+MEMBER_SPATIAL = {2: ("bilateral", "gaussian"),
                   3: ("anisotropic", "median"),
                   4: ("anisotropic", "gaussian")}
 #Frequency pair of each member (low-pass, high-pass), a different combination for every member
 #Homomorphic is also available as a frequency-domain option
-MEMBER_FREQUENCY = {1: ("butterworth_lowpass", "gaussian_highpass"),
-                    2: ("gaussian_lowpass", "butterworth_highpass"),
+MEMBER_FREQUENCY = {2: ("gaussian_lowpass", "butterworth_highpass"),
                     3: ("ideal_lowpass", "gaussian_highpass"),
                     4: ("butterworth_lowpass", "ideal_highpass")}
 #Every algorithm as a function img (uint8) -> img (uint8)
@@ -190,7 +188,7 @@ ALGORITHMS = {
     "butterworth_highpass": lambda img: butterworth_highpass(img)[0],
     "homomorphic": lambda img: homomorphic(img)[0],
 }
-#Ordered {name: function} of the six algorithms of one member (1-4)
+#Ordered {name: function} of the six algorithms of one member (2-4)
 def member_algorithms(member):
     names = ["he", "clahe", *MEMBER_SPATIAL[member], *MEMBER_FREQUENCY[member]]
     return {n: ALGORITHMS[n] for n in names}

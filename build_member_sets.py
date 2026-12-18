@@ -10,14 +10,15 @@ sys.path.insert(0, str(Path(__file__).parent / "source"))
 import extract as ext
 import segmentation as seg
 import utilities as util
-#Build the four per-member image sets (after extract.py)
-#Members 1 and 2 do liver segmentation and members 3 and 4 do tumor segmentation
+#Build the image sets of members 2, 3 and 4 (after extract.py)
+#Member 2 does liver segmentation and members 3 and 4 do tumor segmentation
+#Member 1 has his own pipeline and images in member1_liver/, so no images are written for him
 #Patients are split into 4 disjoint groups, so no image (and no patient) is shared between members
 #Each member gets N_TRAIN + N_TEST = 50 images WITH the organ (the test images come from patients not used for that member's training images) plus images WITHOUT the organ:
-#Members 1-2 (liver): slices with no liver at all (data/no_liver_slices, made by extract.py --kind no_liver)
+#Member 2 (liver): slices with no liver at all (data/no_liver_slices, made by extract.py --kind no_liver)
 #Members 3-4 (tumor): tumor-free liver slices
 #The sets are built in two steps:
-#Step 1 (Tasks 1 and 2): the training images of all members and the test images of members 1 and 2 come from the 30 original patients
+#Step 1 (Tasks 1 and 2): the training images of all members and the test images of member 2 come from the 30 original patients
 #Step 2 (Task 3): the test images of members 3 and 4 come from a larger set of scans and show large, clearly visible tumors inside the liver, chosen by measurements on the image and never by a Dice score
 #Organ present file format: <out>/member<k>/{train,test}/{images,masks}/m<k>_p<patient>_s<slice>.png
 #Organ absent file format: <out>/member<k>/{train,test}/{images,masks}/m<k>_p<patient>_s<slice>_neg.png
@@ -44,6 +45,8 @@ MIN_LIVER_PX = 3000
 #A tumor slice must contain at least this many tumor pixels (selection rule, same as extract.py)
 MIN_TUMOR_PX = 200
 #member -> (organ, number of patients). 6 + 6 + 9 + 9 = 30 patients
+#Group 1 was member 1's set in the first version of the project. It stays in the split, so the other members keep exactly the same patients, but its images are not written
+UNUSED_GROUP = 1
 MEMBERS = {1: ("liver", 6), 2: ("liver", 6), 3: ("tumor", 9), 4: ("tumor", 9)}
 #Candidate slices of one organ type, from the liver_slices manifest
 def candidate_slices(manifest, organ):
@@ -85,7 +88,7 @@ def choose_images(cand, patients, rng):
     if len(test_pool) < N_TEST or len(train_pool) < N_TRAIN:
         return None
     return spread(train_pool, N_TRAIN), spread(test_pool, N_TEST)
-#Try random patient groupings (fixed seeds) until all four members get their 50 images
+#Try random patient groupings (fixed seeds) until all four groups get their 50 images
 def assign(manifest):
     all_pids = sorted(manifest.patient.unique())
     for seed in range(1000):
@@ -238,9 +241,11 @@ def main(data_dir, out_dir, scans_dir):
     seed, assignment = assign(liver_manifest)
     rows, train_patients, all_patients = [], {}, {}
     for k, (organ, group, (train, test)) in assignment.items():
-        neg_train, neg_test = choose_negatives(k, organ, train, test, liver_manifest, no_liver_manifest)
         train_patients[k] = set(train.patient)
         all_patients[k] = set(train.patient) | set(test.patient)
+        if k == UNUSED_GROUP:
+            continue
+        neg_train, neg_test = choose_negatives(k, organ, train, test, liver_manifest, no_liver_manifest)
         src = no_liver_dir if organ == "liver" else liver_dir
         parts = [("train", train, 1, liver_dir), ("train", neg_train, 0, src)]
         #The original test images of members 3 and 4 are replaced in step 2

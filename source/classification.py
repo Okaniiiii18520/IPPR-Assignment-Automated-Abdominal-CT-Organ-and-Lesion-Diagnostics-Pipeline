@@ -5,7 +5,7 @@ import features as feat
 import members as mem
 import segmentation as seg
 #Phase 3: Image-level Feature Table & Classification
-#Every member classifies whole images: is the organ (liver for members 1-2, tumor for members 3-4) present or not? The table has one row per image with columns F1..F15 (features of the mask found by the member's segmentation algorithm) and the label Organ = 1 (present) or 0 (absent) taken from the ground-truth mask
+#Every member classifies whole images: is the organ (liver for member 2, tumor for members 3-4) present or not? The table has one row per image with columns F1..F15 (features of the mask found by the member's segmentation algorithm) and the label Organ = 1 (present) or 0 (absent) taken from the ground-truth mask
 #The classifiers and cross-validation are in classifiers.py
 
 #===========================
@@ -19,7 +19,7 @@ FEATURE_MAP = dict(zip(FEATURE_COLUMNS, feat.IMAGE_FEATURE_NAMES))
 MIN_ORGAN_PX = {"liver": 500, "tumor": 30}
 #Organ handled by a member
 def member_organ(member):
-    return "liver" if member in (1, 2) else "tumor"
+    return "liver" if member == 2 else "tumor"
 #1 if the ground-truth mask contains the organ, else 0
 def organ_label(gt_mask, organ):
     return int(mem.binary_mask(gt_mask, organ).sum() >= MIN_ORGAN_PX[organ])

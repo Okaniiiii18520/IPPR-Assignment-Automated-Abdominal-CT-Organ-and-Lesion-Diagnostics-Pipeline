@@ -10,7 +10,8 @@ import member1_adapter as m1a
 import members as mem
 import pipeline as pipe
 import segmentation as seg
-#Prototype: one group interface for all four members, plus member 1's standalone pipeline when member1_liver/ exists
+#Prototype: one group interface for all four members
+#Members 2 to 4 use the shared code in source/, and member 1 uses his own pipeline in member1_liver/
 #Pick a member, one of that member's images (or open any image file) and one of the member's two algorithms
 #A member image is segmented as soon as it is selected
 #An opened image file is only shown until the Segment button is pressed
@@ -26,18 +27,15 @@ import segmentation as seg
 IMAGE_SIZE = 512
 #Size of each of the three views on the screen
 DISPLAY_SIZE = 340
-MEMBER_ORGAN = {k: cls.member_organ(k) for k in seg.MEMBER_ALGORITHMS}
-#Member 1's standalone pipeline (member1_liver/) is listed as one more entry when that folder exists
-OWN = "own"
-if m1a.available():
-    MEMBER_ORGAN[OWN] = "liver"
+#Member 1 comes first and is listed when the folder member1_liver/ exists
+OWN = 1
+MEMBER_ORGAN = {OWN: "liver"} if m1a.available() else {}
+MEMBER_ORGAN.update({k: cls.member_organ(k) for k in seg.MEMBER_ALGORITHMS})
 MEMBER_IDS = list(MEMBER_ORGAN)
 #Text of the member box, e.g. "Member 1 - liver"
 def member_text(member):
-    if member == OWN:
-        return "Member 1 (own pipeline) - liver"
     return f"Member {member} - {MEMBER_ORGAN[member]}"
-#Text of the algorithm box, e.g. "multiotsu (thresholding)"
+#Text of the algorithm box, e.g. "canny (edge-based)"
 def algorithm_text(member, which):
     if member == OWN:
         return m1a.ALGORITHMS[which]

@@ -7,7 +7,7 @@ import members as mem
 import metrics as met
 import segmentation as seg
 #Phases 1-3: Per-member Pipeline
-#The end-to-end flow of one member (1-4): Phase 1 enhancement table, Phase 2 segmentation table, then Phase 3 classification
+#The end-to-end flow of one member (2-4, member 1 has his own pipeline in member1_liver/): Phase 1 enhancement table, Phase 2 segmentation table, then Phase 3 classification
 #It only combines functions of the other modules, so the notebooks and the prototype call this one place
 #A tumor / organ must cover at least this many ground-truth pixels for PSNR / CNR to be measured on an image
 MIN_EVAL_PX = 50
@@ -79,7 +79,7 @@ def overlay_outline(gray, mask, color = (255, 0, 0), thickness = 1, alpha = 0.7)
     return out
 #--- Section 2: One image through the member's pipeline ---
 #Segments one original image with the member's algorithm number 'which' (0 or 1)
-#Returns (mask, overlay), where the mask is the member's organ (members 1-2 liver, members 3-4 tumor)
+#Returns (mask, overlay), where the mask is the member's organ (member 2 liver, members 3-4 tumor)
 def process_image(member, gray, which = 0):
     mask = seg.segment(gray, member, which)
     return mask, overlay_outline(gray, mask)
